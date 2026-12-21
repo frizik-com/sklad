@@ -78,7 +78,7 @@ class _ScanPageState extends State<ScanPage> {
           MobileScanner(
             controller: _controller,
             onDetect: _onDetect,
-            errorBuilder: (context, error) {
+            errorBuilder: (context, error, child) {
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -131,3 +131,4 @@ class _ScanPageState extends State<ScanPage> {
     );
   }
 }
+
