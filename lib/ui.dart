@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -51,7 +53,7 @@ class _HomePageState extends State<HomePage> {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final showBar = tab != 2 && store.ready && store.active.isNotEmpty;
+        final showBar = (tab == 0 || tab == 1) && store.ready && store.active.isNotEmpty;
         return Scaffold(
           appBar: AppBar(
             title: Text(kShopName.isEmpty ? 'Учёт склада' : kShopName),
@@ -89,6 +91,7 @@ class _HomePageState extends State<HomePage> {
                   children: [
                     StockTab(store: store),
                     MovesTab(store: store),
+                    SalesTab(store: store),
                     PriceTab(store: store),
                   ],
                 ),
@@ -125,7 +128,8 @@ class _HomePageState extends State<HomePage> {
             destinations: const [
               NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Склад'),
               NavigationDestination(icon: Icon(Icons.swap_vert), label: 'Операции'),
-              NavigationDestination(icon: Icon(Icons.send_outlined), label: 'Для покупателей'),
+              NavigationDestination(icon: Icon(Icons.bar_chart_rounded), label: 'Продажи'),
+              NavigationDestination(icon: Icon(Icons.send_outlined), label: 'Прайс'),
             ],
           ),
         );
@@ -384,33 +388,33 @@ class _StockTabState extends State<StockTab> {
           ),
         ),
         SizedBox(
-            height: 46,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              children: [
+          height: 46,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilterChip(
+                  avatar: const Icon(Icons.check_circle_outline, size: 18),
+                  label: const Text('В наличии'),
+                  selected: _onlyIn,
+                  onSelected: (v) => setState(() => _onlyIn = v),
+                ),
+              ),
+              if (cats.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    avatar: const Icon(Icons.check_circle_outline, size: 18),
-                    label: const Text('В наличии'),
-                    selected: _onlyIn,
-                    onSelected: (v) => setState(() => _onlyIn = v),
-                  ),
+                  child: ChoiceChip(label: const Text('Все категории'), selected: _cat.isEmpty, onSelected: (_) => setState(() => _cat = '')),
                 ),
-                if (cats.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(label: const Text('Все категории'), selected: _cat.isEmpty, onSelected: (_) => setState(() => _cat = '')),
-                  ),
-                for (final c in cats)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(label: Text(c), selected: _cat == c, onSelected: (_) => setState(() => _cat = c)),
-                  ),
-              ],
-            ),
+              for (final c in cats)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(label: Text(c), selected: _cat == c, onSelected: (_) => setState(() => _cat = c)),
+                ),
+            ],
           ),
+        ),
         if (s.ready && all.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
@@ -662,6 +666,294 @@ class _MovesTabState extends State<MovesTab> {
                 ),
         ),
       ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------- вкладка «Продажи»
+
+class SalesTab extends StatefulWidget {
+  const SalesTab({super.key, required this.store});
+  final Store store;
+
+  @override
+  State<SalesTab> createState() => _SalesTabState();
+}
+
+class _SalesTabState extends State<SalesTab> {
+  // 0 = Сегодня, 1 = 7 дней, 2 = 30 дней, 3 = Всё время
+  int _period = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.store;
+    if (!s.ready) return const Center(child: CircularProgressIndicator());
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final DateTime? from = switch (_period) {
+      0 => today,
+      1 => today.subtract(const Duration(days: 6)),
+      2 => today.subtract(const Duration(days: 29)),
+      _ => null,
+    };
+
+    final sales = s.moves.where((m) {
+      if (m.kind != 'out') return false;
+      if (from == null) return true;
+      return !m.createdAt.isBefore(from);
+    }).toList();
+
+    var revenue = 0.0;
+    var profit = 0.0;
+    var hasCostData = false;
+    var totalUnits = 0.0;
+
+    final byDay = <DateTime, double>{};
+    final byProduct = <String, _ProductSales>{};
+
+    if (_period == 1 || _period == 2) {
+      final daysCount = _period == 1 ? 7 : 30;
+      for (var i = daysCount - 1; i >= 0; i--) {
+        byDay[today.subtract(Duration(days: i))] = 0.0;
+      }
+    }
+
+    for (final m in sales) {
+      final p = s.byId(m.productId);
+      final unitPrice = m.price ?? p?.price ?? 0.0;
+      final sum = m.qty * unitPrice;
+      revenue += sum;
+      totalUnits += m.qty;
+
+      final unitCost = p?.cost;
+      if (unitCost != null) {
+        hasCostData = true;
+        profit += m.qty * (unitPrice - unitCost);
+      }
+
+      final dayKey = DateTime(m.createdAt.year, m.createdAt.month, m.createdAt.day);
+      byDay[dayKey] = (byDay[dayKey] ?? 0.0) + sum;
+
+      final name = p?.name ?? (m.productName.isEmpty ? 'Удалённый товар' : m.productName);
+      final unit = p?.unit ?? 'шт';
+      final item = byProduct.putIfAbsent(m.productId, () => _ProductSales(name: name, unit: unit));
+      item.qty += m.qty;
+      item.sum += sum;
+    }
+
+    final sortedDays = byDay.keys.toList()..sort();
+    final maxDayVal = byDay.values.fold<double>(0.0, math.max);
+
+    final topProducts = byProduct.values.toList()..sort((a, b) => b.sum.compareTo(a.sum));
+    final cs = Theme.of(context).colorScheme;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final entry in const [
+                (0, 'Сегодня'),
+                (1, '7 дней'),
+                (2, '30 дней'),
+                (3, 'Всё время'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(entry.$2),
+                    selected: _period == entry.$1,
+                    onSelected: (_) => setState(() => _period = entry.$1),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _stat(context, 'Сумма продаж', fmtMoney(revenue), cs.primary, flex: 2),
+            const SizedBox(width: 8),
+            _stat(context, 'Продаж', '${sales.length} (${fmtQty(totalUnits)})', null),
+          ],
+        ),
+        if (hasCostData) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _stat(
+                context,
+                'Прибыль (по закупке)',
+                fmtMoney(profit),
+                profit >= 0 ? Colors.green.shade600 : cs.error,
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('График продаж', style: Theme.of(context).textTheme.titleSmall),
+                  if (maxDayVal > 0)
+                    Text(
+                      'Пик: ${fmtMoney(maxDayVal)}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (sortedDays.isEmpty || maxDayVal <= 0)
+                const SizedBox(
+                  height: 120,
+                  child: Center(child: Text('За выбранный период продаж пока нет')),
+                )
+              else
+                SizedBox(
+                  height: 150,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final d in sortedDays)
+                          _BarColumn(
+                            date: d,
+                            value: byDay[d] ?? 0.0,
+                            maxValue: maxDayVal,
+                            isToday: d == today,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text('Топ товаров за период', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        if (topProducts.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text('Проданных товаров за этот период нет.'),
+          )
+        else
+          for (final item in topProducts.take(15))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(
+                            'Продано: ${fmtQty(item.qty)} ${item.unit}',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      fmtMoney(item.sum),
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: cs.primary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+class _ProductSales {
+  _ProductSales({required this.name, required this.unit});
+  final String name;
+  final String unit;
+  double qty = 0;
+  double sum = 0;
+}
+
+class _BarColumn extends StatelessWidget {
+  const _BarColumn({
+    required this.date,
+    required this.value,
+    required this.maxValue,
+    required this.isToday,
+  });
+
+  final DateTime date;
+  final double value;
+  final double maxValue;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final ratio = maxValue > 0 ? (value / maxValue).clamp(0.0, 1.0) : 0.0;
+    final barHeight = value > 0 ? math.max(6.0, 96.0 * ratio) : 3.0;
+    final label = '${two(date.day)}.${two(date.month)}';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      child: SizedBox(
+        width: 42,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (value > 0)
+              Text(
+                value >= 1000 ? '${(value / 1000).toStringAsFixed(1)}к' : value.toStringAsFixed(0),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant),
+              ),
+            const SizedBox(height: 4),
+            Container(
+              width: 24,
+              height: barHeight,
+              decoration: BoxDecoration(
+                color: value <= 0
+                    ? cs.outlineVariant.withOpacity(0.4)
+                    : (isToday ? cs.primary : cs.primary.withOpacity(0.65)),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: isToday ? FontWeight.w700 : FontWeight.normal,
+                color: isToday ? cs.primary : cs.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
