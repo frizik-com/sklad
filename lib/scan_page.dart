@@ -13,15 +13,27 @@ class ScanPage extends StatefulWidget {
 }
 
 class _ScanPageState extends State<ScanPage> {
-  late final MobileScannerController _controller = MobileScannerController(
-    detectionSpeed: DetectionSpeed.noDuplicates,
-    facing: CameraFacing.back,
-  );
+  MobileScannerController? _controller;
   bool _done = false;
 
   @override
   void initState() {
     super.initState();
+    if (!kIsWeb) {
+      _controller = MobileScannerController(
+        detectionSpeed: DetectionSpeed.noDuplicates,
+        facing: CameraFacing.back,
+        formats: const [
+          BarcodeFormat.ean13,
+          BarcodeFormat.ean8,
+          BarcodeFormat.code128,
+          BarcodeFormat.qrCode,
+          BarcodeFormat.upcA,
+          BarcodeFormat.upcE,
+          BarcodeFormat.code39,
+        ],
+      );
+    }
   }
 
   Future<void> _web() async {
@@ -34,7 +46,7 @@ class _ScanPageState extends State<ScanPage> {
 
   @override
   void dispose() {
-    if (!kIsWeb) _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -64,8 +76,14 @@ class _ScanPageState extends State<ScanPage> {
           onSubmitted: (t) => Navigator.pop(ctx, t),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Готово')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, c.text),
+            child: const Text('Готово'),
+          ),
         ],
       ),
     );
@@ -78,43 +96,65 @@ class _ScanPageState extends State<ScanPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: kIsWeb ? null : Colors.black,
       appBar: AppBar(
         title: const Text('Наведите на штрихкод'),
         actions: [
-          if (!kIsWeb)
-          IconButton(
-            tooltip: 'Фонарик',
-            icon: const Icon(Icons.flashlight_on_outlined),
-            onPressed: () => _controller.toggleTorch(),
-          ),
+          if (!kIsWeb && _controller != null)
+            IconButton(
+              tooltip: 'Фонарик',
+              icon: const Icon(Icons.flashlight_on_outlined),
+              onPressed: () => _controller!.toggleTorch(),
+            ),
         ],
       ),
       body: Stack(
         children: [
           if (kIsWeb)
-            Center(child: FilledButton(onPressed: _web, child: const Text('Открыть камеру')))
-          else
+            Center(
+              child: FilledButton(
+                onPressed: _web,
+                child: const Text('Открыть камеру'),
+              ),
+            )
+          else if (_controller != null)
             MobileScanner(
-              controller: _controller,
+              controller: _controller!,
               onDetect: _onDetect,
-              errorBuilder: (context, error, child) => Align(
-                alignment: const Alignment(0, -0.6),
+              errorBuilder: (context, error, child) => Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text('Ошибка камеры: ${error.errorCode.name}\n${error.errorDetails?.message ?? ''}', textAlign: TextAlign.center),
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.videocam_off, color: Colors.white, size: 48),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Нет доступа к камере (${error.errorCode.name})\n${error.errorDetails?.message ?? 'Проверьте разрешения в настройках телефона'}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () => _controller?.start(),
+                        child: const Text('Повторить запуск'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          if (!kIsWeb) Center(
-            child: Container(
-              width: 280,
-              height: 160,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.white, width: 2),
-                borderRadius: BorderRadius.circular(12),
+          if (!kIsWeb)
+            Center(
+              child: Container(
+                width: 280,
+                height: 160,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.greenAccent, width: 2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
-          ),
           Positioned(
             left: 0,
             right: 0,
