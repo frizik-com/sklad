@@ -33,7 +33,6 @@ window.skladScan = () => new Promise(async (done) => {
     });
     if (!open) return stream.getTracks().forEach((t) => t.stop());
 
-    // Включаем непрерывный автофокус, если браузер поддерживает
     const track = stream.getVideoTracks()[0];
     const caps = track.getCapabilities ? track.getCapabilities() : {};
     if (caps.focusMode && caps.focusMode.includes('continuous')) {
@@ -49,7 +48,7 @@ window.skladScan = () => new Promise(async (done) => {
       if (!window.BarcodeDetectionAPI) {
         await new Promise((ok, fail) => {
           const s = document.createElement('script');
-          s.src = 'https://jsdelivr.net';
+          s.src = 'https://jsdelivr.net' + 'npm/barcode-detector@2.2.11/dist/iife/pure.js';
           s.onload = ok;
           s.onerror = () => fail(new Error('Не удалось загрузить библиотеку сканера'));
           document.head.appendChild(s);
@@ -58,7 +57,6 @@ window.skladScan = () => new Promise(async (done) => {
       DetectorClass = window.BarcodeDetectionAPI.BarcodeDetector;
     }
 
-    // Не ограничиваем форматы слишком жёстко, чтобы читались все товарные коды
     const detector = new DetectorClass();
 
     status.textContent = 'Наведите на штрихкод (держите в 15–20 см)';
@@ -69,7 +67,6 @@ window.skladScan = () => new Promise(async (done) => {
       if (video.readyState >= 2 && video.videoWidth > 0) {
         const vw = video.videoWidth;
         const vh = video.videoHeight;
-        // Вырезаем центральную область БЕЗ уменьшения (1:1), чтобы полоски штрихкода оставались чёткими
         const cropW = Math.min(vw, 900);
         const cropH = Math.min(Math.round(vh * 0.45), 400);
         const sx = Math.round((vw - cropW) / 2);
