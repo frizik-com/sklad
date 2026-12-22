@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -11,9 +12,8 @@ class ScanPage extends StatefulWidget {
 
 class _ScanPageState extends State<ScanPage> {
   final MobileScannerController _controller = MobileScannerController(
-    detectionSpeed: DetectionSpeed.normal,
+    detectionSpeed: DetectionSpeed.noDuplicates,
     facing: CameraFacing.back,
-    autoStart: true,
   );
   bool _done = false;
 
@@ -66,6 +66,7 @@ class _ScanPageState extends State<ScanPage> {
       appBar: AppBar(
         title: const Text('Наведите на штрихкод'),
         actions: [
+          if (!kIsWeb)
           IconButton(
             tooltip: 'Фонарик',
             icon: const Icon(Icons.flashlight_on_outlined),
@@ -75,43 +76,14 @@ class _ScanPageState extends State<ScanPage> {
       ),
       body: Stack(
         children: [
-          MobileScanner(
-            controller: _controller,
-            onDetect: _onDetect,
-            errorBuilder: (context, error, child) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Ошибка камеры:\n${error.errorCode.name}\n${error.errorDetails?.message ?? ''}',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white, fontSize: 14),
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: () => _controller.start(),
-                        child: const Text('Повторить запуск'),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
+          MobileScanner(controller: _controller, onDetect: _onDetect),
           Center(
-            child: IgnorePointer(
-              child: Container(
-                width: 280,
-                height: 160,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.white, width: 2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
+            child: Container(
+              width: 280,
+              height: 160,
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.white, width: 2),
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
@@ -131,4 +103,3 @@ class _ScanPageState extends State<ScanPage> {
     );
   }
 }
-
