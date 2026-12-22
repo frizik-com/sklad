@@ -5,4 +5,4 @@ const String kSupabaseAnonKey = 'sb_publishable_qqAk6Q9IfVlPJdmkkm7jYA_Zy0fgPI2'
 
 // Валюта в ценах и название в заголовке и в списке для покупателей.
 const String kCurrency = 'BYN';
-const String kShopName = '';
+const String kShopName = 'ZighaBrest';
