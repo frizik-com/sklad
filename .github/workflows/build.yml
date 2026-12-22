@@ -19,14 +19,23 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Создать файлы Android
+      - name: Создать файлы Android и добавить права на камеру
         shell: bash
         run: |
           flutter create --platforms=android --project-name sklad --org com.sklad _tmp_app
           cp -r _tmp_app/android ./android
           rm -rf _tmp_app
-          sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.CAMERA"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:label="[^"]*"/android:label="Учёт склада"/' android/app/src/main/AndroidManifest.xml
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          perms = """    <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <uses-feature android:name="android.hardware.camera" android:required="false"/>
+          """
+          s = s.replace("<application", perms + "    <application", 1)
+          s = s.replace("android:label=\"sklad\"", "android:label=\"Учёт склада\"")
+          open(p, "w").write(s)
+          '
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
