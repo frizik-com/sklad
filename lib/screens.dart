@@ -125,7 +125,7 @@ class _HomePageState extends State<HomePage> {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: DefaultTextStyle.merge(
                         style: TextStyle(color: current == i ? kBg : Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
-                        child: Column(children: [
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
                           Text(i == more ? '☰' : nav[i].$1, style: const TextStyle(fontSize: 16)),
                           Text(i == more ? 'Ещё' : (i == 5 ? 'Счёт' : nav[i].$2), maxLines: 1),
                         ]),
