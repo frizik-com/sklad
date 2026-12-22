@@ -855,6 +855,7 @@ class _PriceTabState extends State<PriceTab> {
   bool _prices = true;
   bool _qty = false;
   bool _group = true;
+  String _style = 'Яркий';
   final _title = TextEditingController();
   final _footer = TextEditingController();
   final Set<String> _excluded = <String>{};
@@ -874,6 +875,7 @@ class _PriceTabState extends State<PriceTab> {
         title: _title.text,
         footer: _footer.text,
         excluded: _excluded,
+        style: _style,
       );
 
   @override
@@ -926,6 +928,10 @@ class _PriceTabState extends State<PriceTab> {
               ),
           ],
         ),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final k in priceStyles.keys)
+            ChoiceChip(label: Text(k), selected: _style == k, onSelected: (_) => setState(() => _style = k)),
+        ]),
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(14),

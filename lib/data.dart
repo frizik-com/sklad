@@ -329,6 +329,16 @@ class Store extends ChangeNotifier {
   }
 }
 
+/// Шаблоны: значок заголовка, значок категории, маркер строки.
+const priceStyles = <String, (String, String, String)>{
+  'Яркий': ('✨ ', '🔥 ', '▫️ '),
+  'Простой': ('', '', '• '),
+  'Строгий': ('', '', '— '),
+  'Неон': ('💜 ', '⚡ ', '➤ '),
+  'Рамки': ('', '┌ ', '├ '),
+  'Зимний': ('❄️ ', '🎁 ', '✦ '),
+};
+
 /// Текст со списком товара в наличии, который отправляют покупателям.
 String buildPriceText(
   Store s, {
@@ -338,10 +348,13 @@ String buildPriceText(
   required String title,
   required String footer,
   required Set<String> excluded,
+  String style = 'Простой',
 }) {
+  final look = priceStyles[style]!;
   final now = DateTime.now();
   final items = s.active.where((p) => p.stock > 0 && !excluded.contains(p.id)).toList();
   final head = title.trim().isNotEmpty ? title.trim() : (kShopName.isNotEmpty ? kShopName : 'Товар в наличии');
+  final title2 = '${look.$1}$head${look.$1.isEmpty ? '' : ' ${look.$1.trim()}'}';
   final stamp = 'Актуально на ${dateStr(now)}, ${hhmm(now)}';
   if (items.isEmpty) return '$head\n$stamp\n\nСейчас ничего нет в наличии.';
 
@@ -349,10 +362,10 @@ String buildPriceText(
     final bits = <String>[];
     if (prices && p.price != null) bits.add(fmtMoney(p.price!));
     if (qty) bits.add('${fmtQty(p.stock)} ${p.unit}');
-    return '• ${p.name}${bits.isEmpty ? '' : ' — ${bits.join(', ')}'}';
+    return '${look.$3}${p.name}${bits.isEmpty ? '' : ' — ${bits.join(', ')}'}';
   }
 
-  final lines = <String>[head, stamp, ''];
+  final lines = <String>[title2, stamp, ''];
   if (group) {
     final groups = <String, List<Product>>{};
     for (final p in items) {
@@ -368,7 +381,7 @@ String buildPriceText(
       lines.addAll(items.map(line));
     } else {
       for (final k in keys) {
-        lines.add('${k.isEmpty ? 'Прочее' : k}:');
+        lines.add('${look.$2}${k.isEmpty ? 'Прочее' : k}');
         lines.addAll(groups[k]!.map(line));
         lines.add('');
       }

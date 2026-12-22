@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'config.dart';
 import 'data.dart';
 import 'forms.dart';
+import 'money.dart';
 import 'ui.dart';
 
 const kCard = Color(0xFF211E2B), kField = Color(0xFF322D45), kAccent = Color(0xFFC9B6F0);
@@ -25,8 +26,9 @@ class _HomePageState extends State<HomePage> {
     (Icons.payments_outlined, 'Продажи'),
     (Icons.calculate_outlined, 'Калькулятор'),
     (Icons.campaign_outlined, 'Прайс'),
+    (Icons.account_balance_outlined, 'Деньги'),
   ];
-  static const phone = [0, 1, 3, 4, 6]; // 6 = «Ещё»
+  static const phone = [0, 1, 3, 4, 7]; // 7 = «Ещё»
 
   @override
   void initState() {
@@ -55,8 +57,9 @@ class _HomePageState extends State<HomePage> {
           SalesTab(store: store),
           CalcPage(store: store),
           PriceTab(store: store),
+          tab == 6 ? MoneyPage(store: store) : const SizedBox(),
           ListView(padding: const EdgeInsets.all(16), children: [
-            for (final i in const [2, 5])
+            for (final i in const [2, 6, 5])
               Card(child: ListTile(leading: Icon(nav[i].$1), title: Text(nav[i].$2), onTap: () => setState(() => tab = i))),
           ]),
         ]);
@@ -121,7 +124,7 @@ class _HomePageState extends State<HomePage> {
                   onDestinationSelected: (i) => setState(() => tab = phone[i]),
                   destinations: [
                     for (final i in phone)
-                      i == 6
+                      i == 7
                           ? const NavigationDestination(icon: Icon(Icons.menu), label: 'Ещё')
                           : NavigationDestination(icon: Icon(nav[i].$1), label: i == 4 ? 'Счёт' : nav[i].$2),
                   ],
