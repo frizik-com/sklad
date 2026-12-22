@@ -94,8 +94,9 @@ class _HomePageState extends State<HomePage> {
           ),
           body: wide
               ? Row(children: [
-                  Container(
+                  SizedBox(
                     width: 220,
+                    child: Material(
                     color: kCard,
                     child: ListView(padding: const EdgeInsets.all(12), children: [
                       for (var i = 0; i < nav.length; i++)
@@ -109,7 +110,7 @@ class _HomePageState extends State<HomePage> {
                           onTap: () => setState(() => tab = i),
                         ),
                     ]),
-                  ),
+                  )),
                   Expanded(child: body),
                 ])
               : body,

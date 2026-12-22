@@ -213,8 +213,7 @@ class Store extends ChangeNotifier {
       error = null;
       notifyListeners();
     }, onError: (Object e) {
-      error = errText(e);
-      notifyListeners();
+      _fail(e);
     });
     _ms = sb
         .from('moves')
@@ -227,9 +226,27 @@ class Store extends ChangeNotifier {
       error = null;
       notifyListeners();
     }, onError: (Object e) {
-      error = errText(e);
-      notifyListeners();
+      _fail(e);
     });
+  }
+
+  DateTime? _retried;
+
+  /// Если ключ входа устарел, обновляет его и подключается заново.
+  Future<void> _fail(Object e) async {
+    final text = errText(e);
+    final expired = text.contains('JWT') || text.contains('expired');
+    final now = DateTime.now();
+    if (expired && (_retried == null || now.difference(_retried!).inSeconds > 30)) {
+      _retried = now;
+      try {
+        await sb.auth.refreshSession();
+        start();
+        return;
+      } catch (_) {}
+    }
+    error = text;
+    notifyListeners();
   }
 
   void stop() {
