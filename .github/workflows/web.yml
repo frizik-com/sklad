@@ -17,6 +17,15 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
+      - name: Подготовка Web и подключение webscan.js
+        shell: bash
+        run: |
+          flutter create --platforms=web --project-name sklad _tmp_app
+          cp -r _tmp_app/web ./web
+          rm -rf _tmp_app
+          cp webscan.js web/webscan.js
+          sed -i 's|</body>|<script src="webscan.js"></script>\n</body>|' web/index.html
       - run: flutter pub get
       - run: flutter build web --base-href "/sklad/"
       - uses: actions/upload-pages-artifact@v3
