@@ -21,17 +21,9 @@ class _ScanPageState extends State<ScanPage> {
     super.initState();
     if (!kIsWeb) {
       _controller = MobileScannerController(
-        detectionSpeed: DetectionSpeed.noDuplicates,
+        detectionSpeed: DetectionSpeed.normal,
         facing: CameraFacing.back,
-        formats: const [
-          BarcodeFormat.ean13,
-          BarcodeFormat.ean8,
-          BarcodeFormat.code128,
-          BarcodeFormat.qrCode,
-          BarcodeFormat.upcA,
-          BarcodeFormat.upcE,
-          BarcodeFormat.code39,
-        ],
+        cameraResolution: const Size(1280, 720),
       );
     }
   }
