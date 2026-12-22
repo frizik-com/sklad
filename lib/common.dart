@@ -1,8 +1,8 @@
-import 'dart:io' show Platform;
+
 
 import 'package:barcode/barcode.dart';
 import 'package:barcode_widget/barcode_widget.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 
 import 'data.dart';
@@ -10,7 +10,10 @@ import 'scan_page.dart';
 
 /// Камера есть для сканирования только на телефонах. На компьютере работает
 /// USB-сканер: он вводит цифры в поле поиска.
-bool get canScan => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+bool get canScan =>
+    kIsWeb ||
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 
 void snack(BuildContext c, String msg) {
   ScaffoldMessenger.of(c)
