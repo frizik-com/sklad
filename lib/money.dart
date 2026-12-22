@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'data.dart';
+import 'theme.dart';
+import 'ui.dart';
 
 class MoneyPage extends StatefulWidget {
   const MoneyPage({super.key, required this.store});
@@ -10,50 +12,13 @@ class MoneyPage extends StatefulWidget {
 }
 
 class _MoneyPageState extends State<MoneyPage> {
-  List<Map<String, dynamic>> sales = [], cash = [];
-  bool loading = true;
-  String? error;
   int period = 2;
   DateTimeRange? custom;
 
-  @override
-  void initState() {
-    super.initState();
-    load();
-  }
+  Store get s => widget.store;
 
-  // Supabase отдаёт не больше 1000 строк за раз, поэтому читаем частями.
-  Future<List<Map<String, dynamic>>> all(String table, String cols) async {
-    final out = <Map<String, dynamic>>[];
-    while (true) {
-      var q = sb.from(table).select(cols);
-      if (table == 'moves') q = q.eq('kind', 'out');
-      final part = await q.order('created_at', ascending: false).order('id').range(out.length, out.length + 999);
-      out.addAll(part);
-      if (part.length < 1000) return out;
-    }
-  }
-
-  Future<void> load() async {
-    try {
-      final s = await all('moves', 'product_id,product_name,qty,price,created_at');
-      if (mounted) setState(() => sales = s);
-      final c = await all('cash', '*');
-      if (mounted) setState(() {
-        cash = c;
-        error = null;
-      });
-    } catch (e) {
-      if (mounted) setState(() => error = errText(e));
-    }
-    if (mounted) setState(() => loading = false);
-  }
-
-  double n(dynamic v) => double.tryParse('$v') ?? 0;
-  DateTime date(Map m) => DateTime.parse('${m['created_at']}').toLocal();
-
-  bool inPeriod(Map m) {
-    final d = date(m), now = DateTime.now();
+  bool inPeriod(DateTime d) {
+    final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     if (period == 0) return !d.isBefore(today);
     if (period == 1) return !d.isBefore(DateTime(now.year, now.month, now.day - 6));
@@ -63,6 +28,15 @@ class _MoneyPageState extends State<MoneyPage> {
       return !d.isBefore(custom!.start) && d.isBefore(DateTime(end.year, end.month, end.day + 1));
     }
     return true;
+  }
+
+  Future<void> pick(int i) async {
+    if (i == 4) {
+      final r = await showDateRangePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime.now());
+      if (r == null || !mounted) return;
+      custom = r;
+    }
+    setState(() => period = i);
   }
 
   Future<void> add(String kind, String title) async {
@@ -83,70 +57,101 @@ class _MoneyPageState extends State<MoneyPage> {
       ),
     );
     final v = parseNum(sum.text);
-    if (ok != true || v == null || v <= 0) return;
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (v == null || v <= 0) {
+      messenger.showSnackBar(const SnackBar(content: Text('Не записано: введите сумму больше нуля')));
+      return;
+    }
     try {
-      await sb.from('cash').insert({'kind': kind, 'amount': kind == 'in' ? v : -v, 'note': note.text.trim(), 'created_by': widget.store.me});
-      await load();
+      await s.addCash(kind, v, note.text.trim());
     } catch (e) {
-      if (mounted) setState(() => error = errText(e));
+      messenger.showSnackBar(SnackBar(content: Text('Не записано: ${errText(e)}')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Center(child: CircularProgressIndicator());
-    var revenue = 0.0, bought = 0.0, spent = 0.0, total = 0.0;
+    final sales = s.moves.where((m) => m.kind == 'out' && inPeriod(m.createdAt)).toList();
+    final entries = s.cash.where((c) => inPeriod(c.createdAt)).toList();
+    final revenue = s.revenue(sales);
+    var bought = 0.0;
     var noCost = 0;
     for (final m in sales) {
-      final money = n(m['qty']) * n(m['price']);
-      total += money;
-      if (!inPeriod(m)) continue;
-      revenue += money;
-      final cost = widget.store.byId('${m['product_id']}')?.cost;
+      final cost = s.byId(m.productId)?.cost;
       if (cost == null) {
         noCost++;
       } else {
-        bought += n(m['qty']) * cost;
+        bought += m.qty * cost;
       }
     }
-    for (final m in cash) {
-      total += n(m['amount']);
-      if (m['kind'] == 'expense' && inPeriod(m)) spent -= n(m['amount']);
-    }
-    Widget row(String a, String b) => Card(child: ListTile(title: Text(a), trailing: Text(b, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))));
+    final expenses = entries.where((c) => c.kind == 'expense').toList();
+    final spent = -expenses.fold(0.0, (a, c) => a + c.amount);
     const names = {'in': 'Внесение', 'out': 'Снятие', 'expense': 'Расход'};
+    String label(CashEntry c) => c.note.isEmpty ? names[c.kind] ?? c.kind : c.note;
 
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      if (error != null) Text('Ошибка: $error. Если нет таблицы cash, выполните supabase/money.sql.'),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final (i, label) in const ['Сегодня', '7 дней', 'Месяц', 'Всё', 'Свой'].indexed)
-          ChoiceChip(
-            label: Text(label),
-            selected: period == i,
-            onSelected: (_) async {
-              if (i == 4) {
-                final r = await showDateRangePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime.now());
-                if (r == null || !mounted) return;
-                custom = r;
-              }
-              setState(() => period = i);
-            },
-          ),
-      ]),
-      row('Выручка', fmtMoney(revenue)),
-      row('Закупка проданного', fmtMoney(-bought)),
-      row('Расходы', fmtMoney(-spent)),
-      row(noCost == 0 ? 'Чистая прибыль' : 'Прибыль (у $noCost продаж нет закупки)', fmtMoney(revenue - bought - spent)),
-      row('Наличные в кассе', fmtMoney(total)),
-      const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        FilledButton(onPressed: () => add('in', 'Внести в кассу'), child: const Text('+ Внести')),
-        FilledButton.tonal(onPressed: () => add('out', 'Снять из кассы'), child: const Text('− Снять')),
-        FilledButton.tonal(onPressed: () => add('expense', 'Новый расход'), child: const Text('+ Добавить расход')),
+    // Движение денег: продажи и записи кассы вместе, новые сверху.
+    final feed = <(DateTime, String, double)>[
+      for (final m in sales) (m.createdAt, 'Продажа ${m.productName}', m.sum),
+      for (final c in entries) (c.createdAt, label(c), c.amount),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    String money(double v) => '${v > 0 ? '+' : ''}${fmtMoney(v)}';
+
+    Future<void> export() async {
+      await saveFile(
+        context,
+        'money.csv',
+        csv([
+          ['Дата', 'Время', 'Операция', 'Сумма'],
+          for (final e in feed) [dateStr(e.$1), hhmm(e.$1), e.$2, fmtQty(e.$3)],
+        ]),
+        'text/csv',
+      );
+    }
+
+    final noCash = s.cashError != null;
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      const PageTitle('🏦 Деньги'),
+      if (noCash)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('Касса не загрузилась: ${s.cashError}. Если нет таблицы cash, выполните supabase/money.sql.', style: const TextStyle(color: kRed)),
+        ),
+      Pills(labels: const ['Сегодня', '7 дней', 'Месяц', 'Всё время', 'Свой период'], selected: period, onTap: pick),
+      const SizedBox(height: 12),
+      Grid(children: [
+        StatCard('Выручка', fmtMoney(revenue), color: kAccent),
+        StatCard('Закупка проданного', fmtMoney(-bought), color: kRed),
+        StatCard('Расходы', fmtMoney(-spent), color: kRed),
+        StatCard('Чистая прибыль', fmtMoney(revenue - bought - spent),
+            color: kGreen, note: noCost == 0 ? null : 'нет закупки у $noCost продаж', noteColor: kAmber),
       ]),
       const SizedBox(height: 12),
-      for (final m in cash.where(inPeriod))
-        row('${names[m['kind']]} ${m['note']}\n${dateStr(date(m))}', fmtMoney(n(m['amount']))),
+      Panel(children: [
+        Row(children: [
+          const Expanded(child: Text('Наличные в кассе')),
+          Text(noCash ? '—' : fmtMoney(s.cashTotal()), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: kAccent)),
+        ]),
+      ]),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: kGreen), onPressed: () => add('in', 'Внести в кассу'), child: const Text('+ Внести'))),
+        const SizedBox(width: 12),
+        Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: kRed), onPressed: () => add('out', 'Снять из кассы'), child: const Text('− Снять'))),
+      ]),
+      const SizedBox(height: 12),
+      Grid(wide: 2, narrow: 1, children: [
+        Panel(title: 'Расходы', children: [
+          for (final c in expenses) Line(label(c), fmtMoney(c.amount), sub: dateStr(c.createdAt)),
+          SizedBox(width: double.infinity, child: FilledButton(onPressed: () => add('expense', 'Новый расход'), child: const Text('+ Добавить расход'))),
+        ]),
+        Panel(title: 'Движение денег', children: [
+          if (feed.isEmpty) const Text('За этот период записей нет', style: TextStyle(color: kMuted)),
+          for (final e in feed.take(30)) Line(e.$2, money(e.$3), color: e.$3 < 0 ? kRed : kGreen, sub: '${dateStr(e.$1)}, ${hhmm(e.$1)}'),
+        ]),
+      ]),
+      const SizedBox(height: 12),
+      OutlinedButton(onPressed: export, child: const Text('⭳ Выгрузить в Excel (CSV)')),
     ]);
   }
 }

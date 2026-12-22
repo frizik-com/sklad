@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -8,39 +6,63 @@ import 'common.dart';
 import 'config.dart';
 import 'data.dart';
 import 'forms.dart';
+import 'theme.dart';
+
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 12, top: 4),
+        child: Text(text, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+      );
+}
 
 void showProduct(BuildContext context, Store store, String id) {
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => ProductSheet(store: store, id: id),
-  );
+  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductPage(store: store, id: id)));
 }
 
-// ---------------------------------------------------------------- главный экран
+void newProduct(BuildContext context, Store store, [String? code]) {
+  if (MediaQuery.sizeOf(context).width >= 900) {
+    showDialog<void>(context: context, builder: (_) => ProductFormPage(store: store, preCode: code, dialog: true));
+  } else {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductFormPage(store: store, preCode: code)));
+  }
+}
 
-Widget _stat(BuildContext context, String label, String value, Color? color, {int flex = 1}) {
-  final cs = Theme.of(context).colorScheme;
-  return Expanded(
-    flex: flex,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(14)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
-          const SizedBox(height: 2),
-          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: color)),
-        ],
-      ),
+/// Отмена операции с подтверждением.
+Future<void> undoMove(BuildContext context, Store store, Move move) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Отменить операцию?'),
+      content: const Text('Остаток товара пересчитается.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Нет')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Отменить операцию')),
+      ],
     ),
   );
+  if (ok != true) return;
+  try {
+    await store.deleteMove(move.id);
+    if (context.mounted) snack(context, 'Операция отменена, остаток пересчитан');
+  } catch (e) {
+    if (context.mounted) snack(context, errText(e));
+  }
 }
 
-// ---------------------------------------------------------------- вкладка «Склад»
+String kindTitle(String kind) => kind == 'out' ? 'Продажа' : moveKindName(kind);
+Color kindColor(String kind) => kind == 'in' ? kGreen : (kind == 'out' ? kRed : kAccent);
+String signed(Move m, String unit) => m.kind == 'adjust' && m.delta == 0
+    ? '0 $unit'
+    : '${m.delta > 0 ? '+' : '−'}${fmtQty(m.delta.abs())} $unit';
+
+Color stockColor(Product p) =>
+    p.stock <= 0 ? kRed : (p.stock <= (p.minStock > 0 ? p.minStock : 1) ? kAmber : kGreen);
+
+// ---------------------------------------------------------------- склад
 
 class StockTab extends StatefulWidget {
   const StockTab({super.key, required this.store});
@@ -53,7 +75,8 @@ class StockTab extends StatefulWidget {
 class _StockTabState extends State<StockTab> {
   final _q = TextEditingController();
   String _cat = '';
-  bool _onlyIn = false;
+  String? _selected;
+  bool _two = false;
 
   Store get s => widget.store;
 
@@ -63,13 +86,21 @@ class _StockTabState extends State<StockTab> {
     super.dispose();
   }
 
+  void _open(String id) {
+    if (_two) {
+      setState(() => _selected = id);
+    } else {
+      showProduct(context, s, id);
+    }
+  }
+
   void _submit(String v) {
     final p = s.byCode(v);
     if (p != null) {
       _q.clear();
       setState(() {});
-      showProduct(context, s, p.id);
-    } else if (RegExp(r'^\d{8,}$').hasMatch(v.trim()) && s.ready) {
+      _open(p.id);
+    } else if (RegExp(r'^\d{8,}$').hasMatch(v.trim())) {
       snack(context, 'Такого штрихкода пока нет. Запишите его в карточку товара.');
     }
   }
@@ -79,7 +110,7 @@ class _StockTabState extends State<StockTab> {
     if (code == null || !mounted) return;
     final p = s.byCode(code);
     if (p != null) {
-      showProduct(context, s, p.id);
+      _open(p.id);
       return;
     }
     final add = await showDialog<bool>(
@@ -93,13 +124,41 @@ class _StockTabState extends State<StockTab> {
         ],
       ),
     );
-    if (add == true && mounted) {
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductFormPage(store: s, preCode: code)));
-    }
+    if (add == true && mounted) newProduct(context, s, code);
   }
 
-  void _newProduct() {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductFormPage(store: s)));
+  Widget _tile(Product p) {
+    final on = _two && p.id == _selected;
+    final meta = [if (p.category.isNotEmpty) p.category, if (p.price != null) fmtMoney(p.price!)].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: on ? kKey : kCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: on ? kAccent : Colors.transparent, width: 1.5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _open(p.id),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(children: [
+              ProductIcon(p.name, p.category),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  if (meta.isNotEmpty) Text(meta, style: const TextStyle(fontSize: 12, color: kMuted)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Text('${fmtQty(p.stock)} ${p.unit}', style: TextStyle(fontWeight: FontWeight.w700, color: stockColor(p))),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -110,223 +169,97 @@ class _StockTabState extends State<StockTab> {
     final q = _q.text.trim().toLowerCase();
     final list = all.where((p) {
       if (_cat.isNotEmpty && p.category != _cat) return false;
-      if (_onlyIn && p.stock <= 0) return false;
       if (q.isEmpty) return true;
       return '${p.name} ${p.sku} ${p.category} ${p.barcodes.join(' ')}'.toLowerCase().contains(q);
     }).toList();
 
-    var have = 0;
-    var none = 0;
-    var value = 0.0;
-    for (final p in all) {
-      if (p.stock > 0) {
-        have++;
-        value += p.stock * (p.price ?? 0);
-      } else {
-        none++;
+    return LayoutBuilder(builder: (context, c) {
+      _two = c.maxWidth >= 760;
+      if (_two && !list.any((p) => p.id == _selected) && (_selected == null || s.byId(_selected!)?.archived != false)) {
+        _selected = list.isEmpty ? null : list.first.id;
       }
-    }
 
-    Widget body;
-    if (!s.ready) {
-      body = const Center(child: CircularProgressIndicator());
-    } else if (all.isEmpty) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.inventory_2_outlined, size: 56, color: Theme.of(context).colorScheme.outline),
-              const SizedBox(height: 12),
-              Text('Склад пока пуст', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              const Text(
-                'Добавьте товары по одному или вставьте список из таблицы. Всё, что запишете вы или напарник, сразу появится на всех устройствах.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton(onPressed: _newProduct, child: const Text('Добавить товар')),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ImportPage(store: s))),
-                child: const Text('Вставить список'),
-              ),
-            ],
-          ),
-        ),
-      );
-    } else if (list.isEmpty) {
-      body = const Center(child: Text('Ничего не найдено'));
-    } else {
-      body = ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        itemCount: list.length,
-        itemBuilder: (context, i) {
-          final p = list[i];
-          final cs = Theme.of(context).colorScheme;
-          final low = p.stock > 0 && p.minStock > 0 && p.stock <= p.minStock;
-          final accent = p.stock <= 0 ? cs.error : (low ? Colors.orange.shade800 : Colors.green.shade600);
-          final meta = <String>[
-            if (p.category.isNotEmpty) p.category,
-            if (p.sku.isNotEmpty) p.sku,
-            if (p.price != null) fmtMoney(p.price!),
-          ].join(' · ');
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Material(
-              color: cs.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => showProduct(context, s, p.id),
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(width: 5, color: accent),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      p.name,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                                    ),
-                                    if (meta.isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 2),
-                                        child: Text(meta, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(fmtQty(p.stock), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: accent)),
-                                  Text(p.unit, style: Theme.of(context).textTheme.bodySmall),
-                                  if (p.stock <= 0 || low) Padding(padding: const EdgeInsets.only(top: 4), child: stockPill(context, p)),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      );
-    }
-
-    return Column(
-      children: [
+      final left = Column(children: [
+        if (!_two) const Padding(padding: EdgeInsets.fromLTRB(12, 0, 12, 0), child: Align(alignment: Alignment.centerLeft, child: PageTitle('📦 Склад'))),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _q,
-                  textInputAction: TextInputAction.search,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: _submit,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Название, артикул или штрихкод',
-                    filled: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14)), borderSide: BorderSide.none),
-                    contentPadding: EdgeInsets.symmetric(vertical: 14),
-                  ),
-                ),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _q,
+                textInputAction: TextInputAction.search,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: _submit,
+                decoration: const InputDecoration(hintText: 'Поиск товара', fillColor: kField),
               ),
-              if (canScan) ...[
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  tooltip: 'Сканировать камерой',
-                  icon: const Icon(Icons.qr_code_scanner),
-                  onPressed: _scan,
-                ),
-              ],
+            ),
+            if (canScan) ...[
               const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: 'Новый товар',
-                icon: const Icon(Icons.add),
-                onPressed: _newProduct,
-              ),
+              IconButton.filledTonal(tooltip: 'Сканировать камерой', icon: const Icon(Icons.qr_code_scanner), onPressed: _scan),
             ],
-          ),
-        ),
-        SizedBox(
-          height: 46,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilterChip(
-                  avatar: const Icon(Icons.check_circle_outline, size: 18),
-                  label: const Text('В наличии'),
-                  selected: _onlyIn,
-                  onSelected: (v) => setState(() => _onlyIn = v),
-                ),
-              ),
-              if (cats.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(label: const Text('Все категории'), selected: _cat.isEmpty, onSelected: (_) => setState(() => _cat = '')),
-                ),
-              for (final c in cats)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(label: Text(c), selected: _cat == c, onSelected: (_) => setState(() => _cat = c)),
-                ),
+            if (_two) ...[
+              const SizedBox(width: 8),
+              FilledButton(onPressed: () => newProduct(context, s), child: const Text('+ Новый')),
             ],
-          ),
+          ]),
         ),
-        if (s.ready && all.isNotEmpty)
+        if (cats.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-            child: Row(
-              children: [
-                _stat(context, 'В наличии', '$have из ${all.length}', Colors.green.shade600),
-                const SizedBox(width: 8),
-                _stat(context, 'Нет', '$none', none > 0 ? Theme.of(context).colorScheme.error : null),
-                const SizedBox(width: 8),
-                _stat(context, 'Остатки по цене', fmtMoney(value), null, flex: 2),
-              ],
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Pills(
+                labels: ['Все', ...cats],
+                selected: _cat.isEmpty ? 0 : cats.indexOf(_cat) + 1,
+                onTap: (i) => setState(() => _cat = i == 0 ? '' : cats[i - 1]),
+              ),
             ),
           ),
-        Expanded(child: body),
-      ],
-    );
+        Expanded(
+          child: list.isEmpty
+              ? Center(child: Text(all.isEmpty ? 'Склад пока пуст. Добавьте первый товар.' : 'Ничего не найдено'))
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  itemCount: list.length,
+                  itemBuilder: (context, i) => _tile(list[i]),
+                ),
+        ),
+        if (!_two)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: SizedBox(width: double.infinity, child: FilledButton(onPressed: () => newProduct(context, s), child: const Text('+ Новый товар'))),
+          ),
+      ]);
+
+      if (!_two) return left;
+      final p = _selected == null ? null : s.byId(_selected!);
+      return Row(children: [
+        Expanded(child: left),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 8, 12, 12),
+            child: Material(
+            color: kCard,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: const BorderSide(color: Color(0xFF6E5566)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: p == null || p.archived
+                ? const Center(child: Text('Выберите товар'))
+                : ProductDetail(key: ValueKey(p.id), store: s, product: p),
+          )),
+        ),
+      ]);
+    });
   }
 }
 
-// ---------------------------------------------------------------- карточка товара (снизу)
-
-class ProductSheet extends StatelessWidget {
-  const ProductSheet({super.key, required this.store, required this.id});
+/// Карточка товара на телефоне.
+class ProductPage extends StatelessWidget {
+  const ProductPage({super.key, required this.store, required this.id});
   final Store store;
   final String id;
-
-  void _move(BuildContext context, String kind, Product p) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MoveFormPage(store: store, kind: kind, product: p)));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -336,154 +269,129 @@ class ProductSheet extends StatelessWidget {
         final p = store.byId(id);
         if (p == null || p.archived) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+            if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.of(context).pop();
           });
-          return const SizedBox(height: 120);
+          return const Scaffold();
         }
-        final hist = store.moves.where((m) => m.productId == p.id).take(12).toList();
-        final sub = [if (p.category.isNotEmpty) p.category, if (p.sku.isNotEmpty) p.sku].join(' · ');
-        Widget kv(String k, String v) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: 150, child: Text(k, style: Theme.of(context).textTheme.bodySmall)),
-                  Expanded(child: Text(v)),
-                ],
-              ),
-            );
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          shrinkWrap: true,
-          children: [
-            Text(p.name, style: Theme.of(context).textTheme.titleLarge),
-            if (sub.isNotEmpty) Text(sub, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(fmtQty(p.stock), style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
-                const SizedBox(width: 8),
-                Text(p.unit),
-                stockPill(context, p),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(child: FilledButton.tonal(onPressed: () => _move(context, 'in', p), child: const Text('Приход'))),
-                const SizedBox(width: 8),
-                Expanded(child: FilledButton(onPressed: () => _move(context, 'out', p), child: const Text('Расход'))),
-                const SizedBox(width: 8),
-                Expanded(child: OutlinedButton(onPressed: () => _move(context, 'adjust', p), child: const Text('Пересчёт'))),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (p.price != null) kv('Цена продажи', fmtMoney(p.price!)),
-            if (p.cost != null) kv('Закупка', fmtMoney(p.cost!)),
-            if (p.minStock > 0) kv('Мало, если осталось', '${fmtQty(p.minStock)} ${p.unit} и меньше'),
-            if (p.note.isNotEmpty) kv('Заметка', p.note),
-            for (final c in p.barcodes) ...[
-              const SizedBox(height: 8),
-              BarcodeView(code: c),
-            ],
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => ProductFormPage(store: store, product: p)),
-                ),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Изменить'),
-              ),
-            ),
-            const Divider(),
-            Text('Последние операции', style: Theme.of(context).textTheme.titleSmall),
-            if (hist.isEmpty)
-              const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('По этому товару операций пока нет.'))
-            else
-              for (final m in hist) MoveTile(store: store, move: m, showName: false),
-          ],
+        return Scaffold(
+          appBar: AppBar(title: Text(p.name)),
+          body: ProductDetail(store: store, product: p),
         );
       },
     );
   }
 }
 
-// ---------------------------------------------------------------- операции
-
-class MoveTile extends StatelessWidget {
-  const MoveTile({super.key, required this.store, required this.move, required this.showName});
+/// Фото-плитка, быстрые «−» и «+», поля товара и история.
+class ProductDetail extends StatefulWidget {
+  const ProductDetail({super.key, required this.store, required this.product});
   final Store store;
-  final Move move;
-  final bool showName;
+  final Product product;
 
-  Future<void> _undo(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Отменить операцию?'),
-        content: const Text('Остаток товара пересчитается.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Нет')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Отменить операцию')),
-        ],
-      ),
-    );
-    if (ok != true) return;
+  @override
+  State<ProductDetail> createState() => _ProductDetailState();
+}
+
+class _ProductDetailState extends State<ProductDetail> {
+  bool _busy = false;
+
+  /// Одна кнопка = одна штука: «−» продажа по цене товара, «+» приход.
+  Future<void> _quick(int delta) async {
+    if (_busy) return;
+    final p = widget.product;
+    final store = widget.store;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
     try {
-      await store.deleteMove(move.id);
-      if (context.mounted) snack(context, 'Операция отменена, остаток пересчитан');
+      await store.addMove(p: p, kind: delta > 0 ? 'in' : 'out', delta: delta.toDouble(), price: delta > 0 ? p.cost : p.price);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(delta > 0 ? 'Приход +1: ${p.name}' : 'Продажа 1: ${p.name}. Отменить можно в «Операциях».')));
     } catch (e) {
-      if (context.mounted) snack(context, errText(e));
+      messenger.showSnackBar(SnackBar(content: Text(errText(e))));
     }
+    if (mounted) setState(() => _busy = false);
   }
+
+  void _move(String kind) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => MoveFormPage(store: widget.store, kind: kind, product: widget.product),
+    ));
+  }
+
+  Widget _round(String label, Color color, VoidCallback? onTap) => FilledButton(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: kBg,
+          shape: const CircleBorder(),
+          minimumSize: const Size(52, 52),
+          padding: EdgeInsets.zero,
+        ),
+        child: Text(label, style: const TextStyle(fontSize: 26)),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final m = move;
-    final p = store.byId(m.productId);
-    final unit = p?.unit ?? 'шт';
-    final sign = m.delta > 0 ? '+' : (m.delta < 0 ? '−' : '±');
-    final color = m.kind == 'in'
-        ? Colors.green.shade600
-        : (m.kind == 'out' ? Theme.of(context).colorScheme.primary : Colors.orange.shade800);
-    final who = m.createdBy.contains('@') ? m.createdBy.split('@').first : m.createdBy;
-    final name = p?.name ?? (m.productName.isEmpty ? 'Удалённый товар' : m.productName);
-    final icon = m.kind == 'in' ? Icons.arrow_downward : (m.kind == 'out' ? Icons.arrow_upward : Icons.tune);
-    final bits = <String>[
-      moveKindName(m.kind),
-      hhmm(m.createdAt),
-      if (m.price != null && m.kind != 'adjust') '${fmtMoney(m.price!)} за $unit',
-      if (who.isNotEmpty) who,
-      if (m.note.isNotEmpty) m.note,
-    ];
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        radius: 20,
-        backgroundColor: color.withOpacity(0.14),
-        child: Icon(icon, color: color, size: 20),
-      ),
-      title: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(text: '$sign${fmtQty(m.delta.abs())} $unit', style: TextStyle(color: color, fontWeight: FontWeight.w700)),
-            if (showName) TextSpan(text: '   $name'),
-          ],
+    final p = widget.product;
+    final hist = widget.store.moves.where((m) => m.productId == p.id).take(10).toList();
+    final e = productEmoji(p.name, p.category);
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 96,
+          height: 96,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [emojiColor(e), kAmber]),
+          ),
+          child: Text(e, style: const TextStyle(fontSize: 40)),
         ),
-      ),
-      subtitle: Text(bits.join(' · ')),
-      trailing: IconButton(
-        tooltip: 'Отменить операцию',
-        icon: const Icon(Icons.undo),
-        onPressed: () => _undo(context),
-      ),
-    );
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            Text([p.category, if (p.price != null) fmtMoney(p.price!)].where((t) => t.isNotEmpty).join(' · '),
+                style: const TextStyle(color: kMuted)),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(color: kBg, borderRadius: BorderRadius.circular(40)),
+              child: Row(children: [
+                _round('−', kRed, _busy || p.stock < 1 ? null : () => _quick(-1)),
+                Expanded(
+                  child: Column(children: [
+                    Text(fmtQty(p.stock), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+                    Text('${p.unit} на складе', style: const TextStyle(fontSize: 11, color: kMuted)),
+                  ]),
+                ),
+                _round('+', kGreen, _busy ? null : () => _quick(1)),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        OutlinedButton(onPressed: () => _move('in'), child: const Text('Приход партии')),
+        OutlinedButton(onPressed: () => _move('out'), child: const Text('Продажа партии')),
+        OutlinedButton(onPressed: () => _move('adjust'), child: const Text('Пересчёт')),
+      ]),
+      const SizedBox(height: 16),
+      ProductForm(store: widget.store, product: p),
+      for (final c in p.barcodes) ...[const SizedBox(height: 8), BarcodeView(code: c)],
+      const SizedBox(height: 16),
+      const Text('История товара', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      if (hist.isEmpty) const Text('Операций пока нет.', style: TextStyle(color: kMuted)),
+      for (final m in hist)
+        Line('${kindTitle(m.kind)} · ${dayLabel(m.createdAt).toLowerCase()}, ${hhmm(m.createdAt)}', signed(m, p.unit), color: kindColor(m.kind)),
+    ]);
   }
 }
+
+// ---------------------------------------------------------------- операции
 
 class MovesTab extends StatefulWidget {
   const MovesTab({super.key, required this.store});
@@ -494,66 +402,248 @@ class MovesTab extends StatefulWidget {
 }
 
 class _MovesTabState extends State<MovesTab> {
-  String _kind = 'all';
+  static const kinds = ['all', 'in', 'out', 'adjust'];
+  final _q = TextEditingController();
+  int _kind = 0;
+  DateTimeRange? _range;
+  String _who = '';
+  String? _selected;
+  int _limit = 100;
+
+  Store get s => widget.store;
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  String _name(Move m) => s.byId(m.productId)?.name ?? (m.productName.isEmpty ? 'Удалённый товар' : m.productName);
+  String _unit(Move m) => s.byId(m.productId)?.unit ?? 'шт';
+  String _short(String email) => email.split('@').first;
+
+  List<Move> _filtered() {
+    final q = _q.text.trim().toLowerCase();
+    final byCode = s.byCode(_q.text)?.id;
+    return s.moves.where((m) {
+      if (_kind != 0 && m.kind != kinds[_kind]) return false;
+      if (_who.isNotEmpty && m.createdBy != _who) return false;
+      final r = _range;
+      if (r != null) {
+        final d = DateUtils.dateOnly(m.createdAt);
+        if (d.isBefore(r.start) || d.isAfter(r.end)) return false;
+      }
+      return q.isEmpty || m.productId == byCode || _name(m).toLowerCase().contains(q);
+    }).toList();
+  }
+
+  Future<void> _pickDate() async {
+    final r = await showDateRangePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime.now(), initialDateRange: _range);
+    if (mounted) setState(() => _range = r);
+  }
+
+  Future<void> _export(List<Move> list) async {
+    await saveFile(
+      context,
+      'operations.csv',
+      csv([
+        ['Дата', 'Время', 'Тип', 'Товар', 'Изменение', 'Цена', 'Сумма', 'Сотрудник', 'Комментарий'],
+        for (final m in list)
+          [
+            dateStr(m.createdAt), hhmm(m.createdAt), kindTitle(m.kind), _name(m), fmtQty(m.delta),
+            m.price == null ? '' : fmtQty(m.price!), m.price == null || m.kind == 'adjust' ? '' : fmtQty(m.sum),
+            _short(m.createdBy), m.note,
+          ],
+      ]),
+      'text/csv',
+    );
+  }
+
+  Widget _tile(Move m, bool two) {
+    final on = two && m.id == _selected;
+    final color = kindColor(m.kind);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: kCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: on ? kAccent : Colors.transparent, width: 1.5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: two ? () => setState(() => _selected = m.id) : null,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(children: [
+              CircleAvatar(
+                radius: 17,
+                backgroundColor: color,
+                foregroundColor: kBg,
+                child: Text(m.kind == 'in' ? '↓' : (m.kind == 'out' ? '↑' : '↻'), style: const TextStyle(fontSize: 18)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_name(m)),
+                  Text('${kindTitle(m.kind)} · ${hhmm(m.createdAt)}', style: const TextStyle(fontSize: 12, color: kMuted)),
+                ]),
+              ),
+              Text(signed(m, _unit(m)), style: TextStyle(fontWeight: FontWeight.w700, color: color)),
+              if (!two) ...[
+                const SizedBox(width: 6),
+                IconButton.filledTonal(tooltip: 'Отменить операцию', icon: const Icon(Icons.undo, size: 18), onPressed: () => undoMove(context, s, m)),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _details(Move m) {
+    final p = s.byId(m.productId);
+    // Остаток после операции = текущий минус всё, что случилось позже.
+    String? change;
+    if (p != null) {
+      var after = p.stock;
+      for (final x in s.moves) {
+        if (x.id == m.id) break;
+        if (x.productId == p.id) after -= x.delta;
+      }
+      change = '${fmtQty(round3(after - m.delta))} → ${fmtQty(round3(after))} ${p.unit}';
+    }
+    Widget kv(String k, String v) => Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF2E2A3A)))),
+          child: Row(children: [
+            Text(k, style: const TextStyle(color: kMuted)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(v, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700))),
+          ]),
+        );
+    return Panel(children: [
+      Text(_name(m), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      kv('Тип', kindTitle(m.kind)),
+      kv('Количество', '${fmtQty(m.qty)} ${_unit(m)}'),
+      if (m.price != null && m.kind != 'adjust') kv('Сумма', fmtMoney(m.sum)),
+      if (change != null) kv('Остаток', change),
+      kv('Сотрудник', _short(m.createdBy)),
+      if (m.note.isNotEmpty) kv('Комментарий', m.note),
+      const SizedBox(height: 10),
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton(
+          onPressed: () => undoMove(context, s, m),
+          style: OutlinedButton.styleFrom(foregroundColor: kRed),
+          child: const Text('↶ Отменить операцию'),
+        ),
+      ),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.store;
-    if (!s.ready) return const Center(child: CircularProgressIndicator());
-    final list = s.moves.where((m) => _kind == 'all' || m.kind == _kind).toList();
-    final children = <Widget>[];
-    String last = '';
-    for (final m in list) {
-      final label = dayLabel(m.createdAt);
-      if (label != last) {
-        last = label;
-        children.add(Padding(
-          padding: const EdgeInsets.only(top: 16, bottom: 4),
-          child: Text(label.toUpperCase(), style: Theme.of(context).textTheme.labelMedium),
-        ));
+    final list = _filtered();
+    final people = s.moves.map((m) => m.createdBy).where((e) => e.isNotEmpty).toSet().toList()..sort();
+    final income = list.where((m) => m.kind == 'in').fold(0.0, (a, m) => a + m.qty);
+    final outcome = list.where((m) => m.kind == 'out').fold(0.0, (a, m) => a + m.qty);
+    final now = DateTime.now();
+    final days = [for (var i = 5; i >= 0; i--) DateTime(now.year, now.month, now.day - i)];
+    final chart = Panel(title: 'Операции по дням', children: [
+      Bars(
+        values: [for (final d in days) s.moves.where((m) => DateUtils.isSameDay(m.createdAt, d)).length.toDouble()],
+        labels: [for (final d in days) kWeekdays[d.weekday - 1]],
+        highlightLast: false,
+        height: 120,
+      ),
+    ]);
+    final r = _range;
+
+    return LayoutBuilder(builder: (context, c) {
+      final two = c.maxWidth >= 760;
+      final rows = <Widget>[];
+      var last = '';
+      for (final m in list.take(_limit)) {
+        final label = dayLabel(m.createdAt);
+        if (label != last) {
+          last = label;
+          rows.add(Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(label.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ));
+        }
+        rows.add(_tile(m, two));
       }
-      children.add(MoveTile(store: s, move: m, showName: true));
-    }
-    return Column(
-      children: [
-        SizedBox(
-          height: 52,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            children: [
-              for (final k in const ['all', 'in', 'out', 'adjust'])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(k == 'all' ? 'Все' : moveKindName(k)),
-                    selected: _kind == k,
-                    onSelected: (_) => setState(() => _kind = k),
-                  ),
-                ),
-            ],
-          ),
+      if (list.isEmpty) rows.add(const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Операций нет'))));
+      if (list.length > _limit) {
+        rows.add(TextButton(onPressed: () => setState(() => _limit += 100), child: const Text('Показать ещё')));
+      }
+
+      final selected = list.where((m) => m.id == _selected).firstOrNull ?? list.firstOrNull;
+      if (two) _selected = selected?.id;
+
+      final search = TextField(
+        controller: _q,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(hintText: 'Поиск по товару', fillColor: kField),
+      );
+      final filters = <Widget>[
+        OutlinedButton(
+          onPressed: _pickDate,
+          child: Text(r == null ? 'Дата: все ▾' : '${dayMonth(r.start)} – ${dayMonth(r.end)} ▾'),
         ),
-        Expanded(
-          child: list.isEmpty
-              ? Center(child: Text(s.moves.isEmpty ? 'Операций пока нет. Приход и расход появятся здесь.' : 'Таких операций нет'))
-              : ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: [
-                    ...children,
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Text('Показаны последние 300 операций.', textAlign: TextAlign.center),
-                    ),
-                  ],
-                ),
+        if (r != null) IconButton(tooltip: 'Все даты', onPressed: () => setState(() => _range = null), icon: const Icon(Icons.close)),
+        PopupMenuButton<String>(
+          onSelected: (v) => setState(() => _who = v),
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: '', child: Text('Все сотрудники')),
+            for (final e in people) PopupMenuItem(value: e, child: Text(_short(e))),
+          ],
+          child: Padding(padding: const EdgeInsets.all(12), child: Text('Сотрудник: ${_who.isEmpty ? 'все' : _short(_who)} ▾')),
         ),
-      ],
-    );
+        OutlinedButton(onPressed: () => _export(list), child: const Text('⭳ Экспорт')),
+      ];
+
+      final main = [
+        Align(alignment: Alignment.centerLeft, child: Pills(labels: const ['Все', 'Приход', 'Расход', 'Пересчёт'], selected: _kind, onTap: (i) => setState(() => _kind = i))),
+        const SizedBox(height: 10),
+        ...rows,
+      ];
+
+      return ListView(padding: const EdgeInsets.all(12), children: [
+        if (!two) const PageTitle('🔁 Операции'),
+        if (two)
+          Row(children: [Expanded(child: search), const SizedBox(width: 8), ...filters])
+        else ...[
+          search,
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: filters),
+        ],
+        const SizedBox(height: 12),
+        if (two) ...[
+          Grid(children: [
+            StatCard('Приход', '+${fmtQty(income)} шт', color: kGreen),
+            StatCard('Расход', '−${fmtQty(outcome)} шт', color: kRed),
+            StatCard('Сумма продаж', fmtMoney(s.revenue(list)), color: kAccent),
+            StatCard('Операций', '${list.length}'),
+          ]),
+          const SizedBox(height: 12),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: main)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(children: [if (selected != null) ...[_details(selected), const SizedBox(height: 12)], chart])),
+          ]),
+        ] else
+          ...main,
+      ]);
+    });
   }
 }
 
-// ---------------------------------------------------------------- вкладка «Продажи»
+String dayMonth(DateTime d) => '${two(d.day)}.${two(d.month)}';
+
+// ---------------------------------------------------------------- продажи
 
 class SalesTab extends StatefulWidget {
   const SalesTab({super.key, required this.store});
@@ -564,284 +654,119 @@ class SalesTab extends StatefulWidget {
 }
 
 class _SalesTabState extends State<SalesTab> {
-  // 0 = Сегодня, 1 = 7 дней, 2 = 30 дней, 3 = Всё время
-  int _period = 1;
+  int _period = 1; // 0 сегодня, 1 — 7 дней, 2 — 30 дней, 3 — всё
 
   @override
   Widget build(BuildContext context) {
     final s = widget.store;
-    if (!s.ready) return const Center(child: CircularProgressIndicator());
-
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final DateTime? from = switch (_period) {
-      0 => today,
-      1 => today.subtract(const Duration(days: 6)),
-      2 => today.subtract(const Duration(days: 29)),
-      _ => null,
-    };
+    final days = const [1, 7, 30, 0][_period];
+    DateTime back(int n) => DateTime(now.year, now.month, now.day - n);
+    final from = days == 0 ? null : back(days - 1);
+    final prevFrom = days == 0 ? null : back(days * 2 - 1);
 
-    final sales = s.moves.where((m) {
-      if (m.kind != 'out') return false;
-      if (from == null) return true;
-      return !m.createdAt.isBefore(from);
-    }).toList();
+    final all = s.moves.where((m) => m.kind == 'out').toList();
+    final sales = all.where((m) => from == null || !m.createdAt.isBefore(from)).toList();
+    final prev = from == null ? <Move>[] : all.where((m) => !m.createdAt.isBefore(prevFrom!) && m.createdAt.isBefore(from)).toList();
 
-    var revenue = 0.0;
-    var profit = 0.0;
-    var hasCostData = false;
-    var totalUnits = 0.0;
-
-    final byDay = <DateTime, double>{};
-    final byProduct = <String, _ProductSales>{};
-
-    if (_period == 1 || _period == 2) {
-      final daysCount = _period == 1 ? 7 : 30;
-      for (var i = daysCount - 1; i >= 0; i--) {
-        byDay[today.subtract(Duration(days: i))] = 0.0;
-      }
+    final revenue = s.revenue(sales), profit = s.grossProfit(sales);
+    final avg = sales.isEmpty ? 0.0 : revenue / sales.length;
+    final prevAvg = prev.isEmpty ? 0.0 : s.revenue(prev) / prev.length;
+    StatCard stat(String label, double v, double before, Color color) {
+      final d = before > 0 ? (v - before) / before * 100 : null;
+      return StatCard(label, fmtMoney(v),
+          color: color,
+          note: d == null ? ' ' : '${d >= 0 ? '▲' : '▼'} ${d.abs().round()}% к прошлому периоду',
+          noteColor: d != null && d < 0 ? kRed : kGreen);
     }
 
+    final byCat = <String, double>{};
+    final byProduct = <String, (String, double, double)>{};
     for (final m in sales) {
       final p = s.byId(m.productId);
-      final unitPrice = m.price ?? p?.price ?? 0.0;
-      final sum = m.qty * unitPrice;
-      revenue += sum;
-      totalUnits += m.qty;
-
-      final unitCost = p?.cost;
-      if (unitCost != null) {
-        hasCostData = true;
-        profit += m.qty * (unitPrice - unitCost);
-      }
-
-      final dayKey = DateTime(m.createdAt.year, m.createdAt.month, m.createdAt.day);
-      byDay[dayKey] = (byDay[dayKey] ?? 0.0) + sum;
-
-      final name = p?.name ?? (m.productName.isEmpty ? 'Удалённый товар' : m.productName);
-      final unit = p?.unit ?? 'шт';
-      final item = byProduct.putIfAbsent(m.productId, () => _ProductSales(name: name, unit: unit));
-      item.qty += m.qty;
-      item.sum += sum;
+      final cat = (p?.category ?? '').isEmpty ? 'Прочее' : p!.category;
+      byCat[cat] = (byCat[cat] ?? 0) + m.sum;
+      final old = byProduct[m.productId] ?? (p?.name ?? m.productName, 0.0, 0.0);
+      byProduct[m.productId] = (old.$1, old.$2 + m.qty, old.$3 + m.sum);
     }
+    final cats = byCat.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value));
+    final top = byProduct.values.toList()..sort((a, b) => b.$2.compareTo(a.$2));
+    const colors = [kAccent, kAmber, kTeal, kRed, kBlue, kGreen];
+    const empty = Text('За этот период продаж нет', style: TextStyle(color: kMuted));
 
-    final sortedDays = byDay.keys.toList()..sort();
-    final maxDayVal = byDay.values.fold<double>(0.0, math.max);
+    final donut = Panel(title: 'Продажи по категориям', children: [
+      if (cats.isEmpty)
+        empty
+      else
+        Wrap(spacing: 20, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(
+            width: 150,
+            height: 150,
+            child: CustomPaint(painter: _Donut([for (var i = 0; i < cats.length; i++) (cats[i].value, colors[i % colors.length])])),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var i = 0; i < cats.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text: '● ', style: TextStyle(color: colors[i % colors.length])),
+                  TextSpan(text: '${cats[i].key} — ${(cats[i].value / revenue * 100).round()}%'),
+                ])),
+              ),
+          ]),
+        ]),
+    ]);
+    final topPanel = Panel(title: 'Топ товаров', children: [
+      if (top.isEmpty) empty,
+      for (var i = 0; i < top.length && i < 5; i++) Line('${i + 1}. ${top[i].$1}', '${fmtQty(top[i].$2)} шт · ${fmtMoney(top[i].$3)}'),
+    ]);
 
-    final topProducts = byProduct.values.toList()..sort((a, b) => b.sum.compareTo(a.sum));
-    final cs = Theme.of(context).colorScheme;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final entry in const [
-                (0, 'Сегодня'),
-                (1, '7 дней'),
-                (2, '30 дней'),
-                (3, 'Всё время'),
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(entry.$2),
-                    selected: _period == entry.$1,
-                    onSelected: (_) => setState(() => _period = entry.$1),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            _stat(context, 'Сумма продаж', fmtMoney(revenue), cs.primary, flex: 2),
-            const SizedBox(width: 8),
-            _stat(context, 'Продаж', '${sales.length} (${fmtQty(totalUnits)})', null),
-          ],
-        ),
-        if (hasCostData) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              _stat(
-                context,
-                'Прибыль (по закупке)',
-                fmtMoney(profit),
-                profit >= 0 ? Colors.green.shade600 : cs.error,
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('График продаж', style: Theme.of(context).textTheme.titleSmall),
-                  if (maxDayVal > 0)
-                    Text(
-                      'Пик: ${fmtMoney(maxDayVal)}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (sortedDays.isEmpty || maxDayVal <= 0)
-                const SizedBox(
-                  height: 120,
-                  child: Center(child: Text('За выбранный период продаж пока нет')),
-                )
-              else
-                SizedBox(
-                  height: 150,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    reverse: true,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        for (final d in sortedDays)
-                          _BarColumn(
-                            date: d,
-                            value: byDay[d] ?? 0.0,
-                            maxValue: maxDayVal,
-                            isToday: d == today,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text('Топ товаров за период', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        if (topProducts.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('Проданных товаров за этот период нет.'),
-          )
-        else
-          for (final item in topProducts.take(15))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          Text(
-                            'Продано: ${fmtQty(item.qty)} ${item.unit}',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      fmtMoney(item.sum),
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: cs.primary),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-      ],
-    );
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      const PageTitle('💰 Продажи'),
+      Pills(labels: const ['Сегодня', '7 дней', '30 дней', 'Всё'], selected: _period, onTap: (i) => setState(() => _period = i)),
+      const SizedBox(height: 12),
+      Grid(wide: 3, children: [
+        stat('Выручка', revenue, s.revenue(prev), Colors.white),
+        stat('Прибыль по товарам', profit, s.grossProfit(prev), kGreen),
+        stat('Средний чек', avg, prevAvg, Colors.white),
+      ]),
+      const SizedBox(height: 12),
+      Grid(wide: 2, narrow: 1, children: [donut, topPanel]),
+      const SizedBox(height: 12),
+      Panel(title: 'Последние продажи', children: [
+        if (sales.isEmpty) empty,
+        for (final m in sales.take(10))
+          Line(m.productName, '+${fmtMoney(m.sum)}', color: kGreen, sub: '${dateStr(m.createdAt)}, ${hhmm(m.createdAt)}'),
+      ]),
+    ]);
   }
 }
 
-class _ProductSales {
-  _ProductSales({required this.name, required this.unit});
-  final String name;
-  final String unit;
-  double qty = 0;
-  double sum = 0;
-}
-
-class _BarColumn extends StatelessWidget {
-  const _BarColumn({
-    required this.date,
-    required this.value,
-    required this.maxValue,
-    required this.isToday,
-  });
-
-  final DateTime date;
-  final double value;
-  final double maxValue;
-  final bool isToday;
+class _Donut extends CustomPainter {
+  _Donut(this.parts);
+  final List<(double, Color)> parts;
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final ratio = maxValue > 0 ? (value / maxValue).clamp(0.0, 1.0) : 0.0;
-    final barHeight = value > 0 ? math.max(6.0, 96.0 * ratio) : 3.0;
-    final label = '${two(date.day)}.${two(date.month)}';
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      child: SizedBox(
-        width: 42,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            if (value > 0)
-              Text(
-                value >= 1000 ? '${(value / 1000).toStringAsFixed(1)}к' : value.toStringAsFixed(0),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant),
-              ),
-            const SizedBox(height: 4),
-            Container(
-              width: 24,
-              height: barHeight,
-              decoration: BoxDecoration(
-                color: value <= 0
-                    ? cs.outlineVariant.withOpacity(0.4)
-                    : (isToday ? cs.primary : cs.primary.withOpacity(0.65)),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isToday ? FontWeight.w700 : FontWeight.normal,
-                color: isToday ? cs.primary : cs.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    final total = parts.fold(0.0, (a, p) => a + p.$1);
+    if (total <= 0) return;
+    final rect = (Offset.zero & size).deflate(16);
+    var start = -1.5707963;
+    for (final p in parts) {
+      final sweep = p.$1 / total * 6.2831853;
+      canvas.drawArc(rect, start, sweep, false, Paint()
+        ..color = p.$2
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 32);
+      start += sweep;
+    }
   }
+
+  @override
+  bool shouldRepaint(_Donut old) => true;
 }
 
-// ---------------------------------------------------------------- для покупателей
+// ---------------------------------------------------------------- прайс
 
 class PriceTab extends StatefulWidget {
   const PriceTab({super.key, required this.store});
@@ -860,6 +785,8 @@ class _PriceTabState extends State<PriceTab> {
   final _footer = TextEditingController();
   final Set<String> _excluded = <String>{};
 
+  static const marks = {'Яркий': '✨', 'Простой': '▪️', 'Строгий': '—', 'Неон': '💜', 'Рамки': '▤', 'Зимний': '❄️'};
+
   @override
   void dispose() {
     _title.dispose();
@@ -867,106 +794,85 @@ class _PriceTabState extends State<PriceTab> {
     super.dispose();
   }
 
-  String _text() => buildPriceText(
-        widget.store,
-        prices: _prices,
-        qty: _qty,
-        group: _group,
-        title: _title.text,
-        footer: _footer.text,
-        excluded: _excluded,
-        style: _style,
-      );
-
   @override
   Widget build(BuildContext context) {
     final s = widget.store;
-    if (!s.ready) return const Center(child: CircularProgressIndicator());
     final inStock = s.active.where((p) => p.stock > 0).toList();
-    final text = _text();
+    final text = buildPriceText(s,
+        prices: _prices, qty: _qty, group: _group, title: _title.text, footer: _footer.text, excluded: _excluded, style: _style);
     final n = inStock.where((p) => !_excluded.contains(p.id)).length;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        TextField(
-          controller: _title,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'Заголовок', hintText: 'Товар в наличии', border: OutlineInputBorder()),
-        ),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Показывать цены'), value: _prices, onChanged: (v) => setState(() => _prices = v)),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Показывать количество'), value: _qty, onChanged: (v) => setState(() => _qty = v)),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Разбить по категориям'), value: _group, onChanged: (v) => setState(() => _group = v)),
-        TextField(
-          controller: _footer,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'Приписка внизу', border: OutlineInputBorder()),
-        ),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: Text('Товары в списке: $n из ${inStock.length}'),
-          children: [
-            Row(
-              children: [
-                TextButton(onPressed: () => setState(_excluded.clear), child: const Text('Выбрать все')),
-                TextButton(onPressed: () => setState(() => _excluded.addAll(inStock.map((p) => p.id))), child: const Text('Снять все')),
-              ],
-            ),
-            for (final p in inStock)
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(p.name),
-                secondary: Text('${fmtQty(p.stock)} ${p.unit}'),
-                value: !_excluded.contains(p.id),
-                onChanged: (v) => setState(() {
-                  if (v == true) {
-                    _excluded.remove(p.id);
-                  } else {
-                    _excluded.add(p.id);
-                  }
-                }),
-              ),
-          ],
-        ),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final k in priceStyles.keys)
-            ChoiceChip(label: Text(k), selected: _style == k, onSelected: (_) => setState(() => _style = k)),
-        ]),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+
+    Widget toggle(String label, bool v, ValueChanged<bool> f) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: kCard,
             borderRadius: BorderRadius.circular(12),
+            child: SwitchListTile(title: Text(label), value: v, onChanged: (x) => setState(() => f(x))),
           ),
-          child: SelectableText(text),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: text));
-                  if (context.mounted) snack(context, 'Скопировано. Теперь вставьте в чат.');
-                },
-                icon: const Icon(Icons.copy),
-                label: const Text('Скопировать'),
-              ),
+        );
+
+    final settings = <Widget>[
+      TextField(controller: _title, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Заголовок', fillColor: kField)),
+      const SizedBox(height: 8),
+      toggle('Показывать цены', _prices, (v) => _prices = v),
+      toggle('Показывать количество', _qty, (v) => _qty = v),
+      toggle('По категориям', _group, (v) => _group = v),
+      TextField(controller: _footer, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Приписка внизу', fillColor: kField)),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: Text('Товары в списке: $n из ${inStock.length}'),
+        children: [
+          Row(children: [
+            TextButton(onPressed: () => setState(_excluded.clear), child: const Text('Выбрать все')),
+            TextButton(onPressed: () => setState(() => _excluded.addAll(inStock.map((p) => p.id))), child: const Text('Снять все')),
+          ]),
+          for (final p in inStock)
+            CheckboxListTile(
+              dense: true,
+              title: Text(p.name),
+              value: !_excluded.contains(p.id),
+              onChanged: (v) => setState(() => v == true ? _excluded.remove(p.id) : _excluded.add(p.id)),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => Share.share(text),
-                icon: const Icon(Icons.share),
-                label: const Text('Отправить'),
-              ),
-            ),
-          ],
+        ],
+      ),
+      const Text('Шаблон', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      Grid(wide: 3, narrow: 3, children: [
+        for (final k in priceStyles) pill('${marks[k]} $k', _style == k, () => setState(() => _style = k)),
+      ]),
+    ];
+
+    final preview = <Widget>[
+      Panel(children: [ConstrainedBox(constraints: const BoxConstraints(minHeight: 200), child: SelectableText(text, style: const TextStyle(height: 1.6)))]),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(
+          child: FilledButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (context.mounted) snack(context, 'Скопировано. Теперь вставьте в чат.');
+            },
+            child: const Text('Скопировать прайс'),
+          ),
         ),
-        const SizedBox(height: 8),
-        Text('Список собирается из текущих остатков каждый раз заново.', style: Theme.of(context).textTheme.bodySmall),
-      ],
-    );
+        const SizedBox(width: 8),
+        IconButton.filledTonal(tooltip: 'Отправить', onPressed: () => Share.share(text), icon: const Icon(Icons.share)),
+      ]),
+    ];
+
+    return LayoutBuilder(builder: (context, c) {
+      if (c.maxWidth < 680) {
+        return ListView(padding: const EdgeInsets.all(12), children: [
+          const PageTitle('📣 $kShopName · прайс'),
+          ...settings,
+          const SizedBox(height: 12),
+          ...preview,
+        ]);
+      }
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: c.maxWidth * 0.4, child: ListView(padding: const EdgeInsets.all(12), children: settings)),
+        Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(0, 12, 12, 12), children: preview)),
+      ]);
+    });
   }
 }

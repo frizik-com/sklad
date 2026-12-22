@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'theme.dart';
 
 SupabaseClient get sb => Supabase.instance.client;
 
@@ -159,6 +161,8 @@ class Move {
   final String createdBy;
   final DateTime createdAt;
 
+  double get sum => qty * (price ?? 0);
+
   factory Move.fromMap(Map<String, dynamic> m) {
     return Move(
       id: m['id'].toString(),
@@ -175,10 +179,29 @@ class Move {
   }
 }
 
+class CashEntry {
+  CashEntry(this.kind, this.amount, this.note, this.createdAt);
+  final String kind; // in, out, expense
+  final double amount;
+  final String note;
+  final DateTime createdAt;
+
+  factory CashEntry.fromMap(Map<String, dynamic> m) => CashEntry(
+        '${m['kind']}',
+        _d(m['amount']),
+        (m['note'] ?? '').toString(),
+        DateTime.tryParse('${m['created_at']}')?.toLocal() ?? DateTime.now(),
+      );
+}
+
 /// Хранит данные склада и обновляется сам, когда меняется база.
 class Store extends ChangeNotifier {
   List<Product> products = [];
   List<Move> moves = [];
+  final Map<String, Move> _all = {};
+  bool _historyLoaded = false;
+  List<CashEntry> cash = [];
+  String? cashError;
   bool productsReady = false;
   bool movesReady = false;
   String? error;
@@ -221,16 +244,134 @@ class Store extends ChangeNotifier {
         .order('created_at', ascending: false)
         .limit(300)
         .listen((rows) {
-      moves = rows.map((r) => Move.fromMap(r)).toList();
+      _merge(rows.map((r) => Move.fromMap(r)).toList());
+      if (rows.length >= 300 && !_historyLoaded) _loadHistory();
       movesReady = true;
       error = null;
       notifyListeners();
     }, onError: (Object e) {
       _fail(e);
     });
+    loadCash();
   }
 
+  /// Свежие 300 операций приходят потоком, остальная история догружается один раз.
+  void _merge(List<Move> head) {
+    if (head.length < 300) {
+      _all.clear();
+    } else {
+      final ids = head.map((m) => m.id).toSet();
+      final oldest = head.last.createdAt;
+      _all.removeWhere((id, m) => m.createdAt.isAfter(oldest) && !ids.contains(id));
+    }
+    for (final m in head) {
+      _all[m.id] = m;
+    }
+    _sort();
+  }
+
+  void _sort() {
+    moves = _all.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  // Supabase отдаёт не больше 1000 строк за раз, поэтому читаем частями.
+  Future<List<Map<String, dynamic>>> _readAll(String table) async {
+    final out = <Map<String, dynamic>>[];
+    while (true) {
+      final part = await sb.from(table).select().order('created_at', ascending: false).order('id').range(out.length, out.length + 999);
+      out.addAll(part);
+      if (part.length < 1000) return out;
+    }
+  }
+
+  Future<void> _loadHistory() async {
+    _historyLoaded = true;
+    try {
+      for (final r in await _readAll('moves')) {
+        final m = Move.fromMap(r);
+        _all.putIfAbsent(m.id, () => m);
+      }
+      _sort();
+      notifyListeners();
+    } catch (e) {
+      _historyLoaded = false;
+      error = errText(e);
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadCash() async {
+    try {
+      cash = (await _readAll('cash')).map((r) => CashEntry.fromMap(r)).toList();
+      cashError = null;
+    } catch (e) {
+      cashError = errText(e);
+    }
+    notifyListeners();
+  }
+
+  Future<void> addCash(String kind, double amount, String note) async {
+    await sb.from('cash').insert({'kind': kind, 'amount': kind == 'in' ? amount : -amount, 'note': note, 'created_by': me});
+    await loadCash();
+  }
+
+  /// Выручка по списку операций (только расход).
+  double revenue(Iterable<Move> list) => list.fold(0.0, (s, m) => m.kind == 'out' ? s + m.sum : s);
+
+  /// Прибыль по закупочной цене; товары без закупки не считаются.
+  double grossProfit(Iterable<Move> list) {
+    var p = 0.0;
+    for (final m in list) {
+      final cost = byId(m.productId)?.cost;
+      if (m.kind == 'out' && cost != null) p += m.sum - m.qty * cost;
+    }
+    return p;
+  }
+
+  /// Наличные в кассе: все продажи плюс внесения, минус снятия и расходы.
+  double cashTotal({DateTime? before}) {
+    bool ok(DateTime d) => before == null || d.isBefore(before);
+    return revenue(moves.where((m) => ok(m.createdAt))) + cash.where((c) => ok(c.createdAt)).fold(0.0, (s, c) => s + c.amount);
+  }
+
+  DateTime? get lastBackup => DateTime.tryParse('${sb.auth.currentUser?.userMetadata?['last_backup']}')?.toLocal();
+
+  Future<void> markBackup() async {
+    await sb.auth.updateUser(UserAttributes(data: {'last_backup': DateTime.now().toUtc().toIso8601String()}));
+    notifyListeners();
+  }
+
+  String backupJson() => jsonEncode({
+        'created': DateTime.now().toUtc().toIso8601String(),
+        'products': [
+          for (final p in products)
+            {
+              'id': p.id, 'name': p.name, 'category': p.category, 'sku': p.sku, 'unit': p.unit,
+              'price': p.price, 'cost': p.cost, 'min_stock': p.minStock, 'note': p.note,
+              'barcodes': p.barcodes, 'archived': p.archived, 'stock': p.stock,
+            }
+        ],
+        'moves': [
+          for (final m in moves)
+            {
+              'id': m.id, 'product_id': m.productId, 'product_name': m.productName, 'kind': m.kind,
+              'qty': m.qty, 'delta': m.delta, 'price': m.price, 'note': m.note,
+              'created_by': m.createdBy, 'created_at': m.createdAt.toUtc().toIso8601String(),
+            }
+        ],
+        'cash': [
+          for (final c in cash)
+            {'kind': c.kind, 'amount': c.amount, 'note': c.note, 'created_at': c.createdAt.toUtc().toIso8601String()}
+        ],
+      });
+
   DateTime? _retried;
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
 
   /// Если ключ входа устарел, обновляет его и подключается заново.
   Future<void> _fail(Object e) async {
@@ -258,6 +399,7 @@ class Store extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     stop();
     super.dispose();
   }
@@ -285,6 +427,9 @@ class Store extends ChangeNotifier {
 
   Future<void> deleteMove(String id) async {
     await sb.from('moves').delete().eq('id', id);
+    _all.remove(id);
+    _sort();
+    notifyListeners();
   }
 
   /// Создаёт или обновляет товар. При создании может сразу записать начальный остаток.
@@ -329,15 +474,8 @@ class Store extends ChangeNotifier {
   }
 }
 
-/// Шаблоны: значок заголовка, значок категории, маркер строки.
-const priceStyles = <String, (String, String, String)>{
-  'Яркий': ('✨ ', '🔥 ', '▫️ '),
-  'Простой': ('', '', '• '),
-  'Строгий': ('', '', '— '),
-  'Неон': ('💜 ', '⚡ ', '➤ '),
-  'Рамки': ('', '┌ ', '├ '),
-  'Зимний': ('❄️ ', '🎁 ', '✦ '),
-};
+/// Шаблоны прайса.
+const priceStyles = <String>['Яркий', 'Простой', 'Строгий', 'Неон', 'Рамки', 'Зимний'];
 
 /// Текст со списком товара в наличии, который отправляют покупателям.
 String buildPriceText(
@@ -348,50 +486,67 @@ String buildPriceText(
   required String title,
   required String footer,
   required Set<String> excluded,
-  String style = 'Простой',
+  required String style,
 }) {
-  final look = priceStyles[style]!;
-  final now = DateTime.now();
   final items = s.active.where((p) => p.stock > 0 && !excluded.contains(p.id)).toList();
   final head = title.trim().isNotEmpty ? title.trim() : (kShopName.isNotEmpty ? kShopName : 'Товар в наличии');
-  final title2 = '${look.$1}$head${look.$1.isEmpty ? '' : ' ${look.$1.trim()}'}';
-  final stamp = 'Актуально на ${dateStr(now)}, ${hhmm(now)}';
-  if (items.isEmpty) return '$head\n$stamp\n\nСейчас ничего нет в наличии.';
+  final date = dateStr(DateTime.now());
+  final lines = <String>[
+    ...switch (style) {
+      'Яркий' => ['✨ $head ✨', 'Актуально на $date'],
+      'Неон' => ['💜 ${head.toUpperCase()} 💜', '⚡ в наличии ⚡'],
+      'Зимний' => ['❄️ $head ❄️', '🎄 Новогодний прайс 🎄'],
+      'Рамки' => [head],
+      _ => [head, 'Актуально на $date'],
+    },
+    '',
+  ];
+  if (items.isEmpty) return '${lines.join('\n')}Сейчас ничего нет в наличии.';
 
-  String line(Product p) {
-    final bits = <String>[];
-    if (prices && p.price != null) bits.add(fmtMoney(p.price!));
-    if (qty) bits.add('${fmtQty(p.stock)} ${p.unit}');
-    return '${look.$3}${p.name}${bits.isEmpty ? '' : ' — ${bits.join(', ')}'}';
+  void block(String? name, List<Product> list) {
+    if (name != null) {
+      final upper = name.toUpperCase();
+      lines.add(switch (style) {
+        'Яркий' => '${productEmoji('', name)} $upper',
+        'Неон' => '🔥 $upper 🔥',
+        'Зимний' => '🎁 $upper',
+        'Рамки' => '┌ $upper',
+        _ => upper,
+      });
+    }
+    for (var i = 0; i < list.length; i++) {
+      final p = list[i];
+      final mark = switch (style) {
+        'Яркий' => '▪️ ',
+        'Простой' => '• ',
+        'Неон' => '➤ ',
+        'Рамки' => i == list.length - 1 ? '└ ' : '├ ',
+        'Зимний' => '✦ ',
+        _ => '— ',
+      };
+      final bits = <String>[
+        if (prices && p.price != null) fmtMoney(p.price!),
+        if (qty) '${fmtQty(p.stock)} ${p.unit}',
+      ].join(', ');
+      lines.add('$mark${p.name}${bits.isEmpty ? '' : '${style == 'Неон' ? ' ··· ' : ' — '}$bits'}');
+    }
+    lines.add('');
   }
 
-  final lines = <String>[title2, stamp, ''];
-  if (group) {
+  if (group && items.any((p) => p.category.isNotEmpty)) {
     final groups = <String, List<Product>>{};
     for (final p in items) {
-      groups.putIfAbsent(p.category, () => <Product>[]).add(p);
+      groups.putIfAbsent(p.category.isEmpty ? 'Прочее' : p.category, () => <Product>[]).add(p);
     }
-    final keys = groups.keys.toList();
-    keys.sort((a, b) {
-      if (a.isEmpty) return 1;
-      if (b.isEmpty) return -1;
-      return a.compareTo(b);
-    });
-    if (keys.length == 1 && keys.first.isEmpty) {
-      lines.addAll(items.map(line));
-    } else {
-      for (final k in keys) {
-        lines.add('${look.$2}${k.isEmpty ? 'Прочее' : k}');
-        lines.addAll(groups[k]!.map(line));
-        lines.add('');
-      }
+    for (final k in groups.keys.toList()..sort()) {
+      block(k, groups[k]!);
     }
   } else {
-    lines.addAll(items.map(line));
+    block(null, items);
   }
-  if (footer.trim().isNotEmpty) {
-    lines.add('');
-    lines.add(footer.trim());
-  }
-  return lines.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+  final tail = footer.trim().isNotEmpty
+      ? footer.trim()
+      : switch (style) { 'Неон' => '📩 Пишите в ЛС', 'Зимний' => '⛄ С наступающим!', _ => '' };
+  lines.add(tail);
+  return lines.join('\n').trim();
 }

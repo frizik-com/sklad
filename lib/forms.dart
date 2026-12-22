@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'common.dart';
 import 'config.dart';
 import 'data.dart';
+import 'theme.dart';
 
 // ---------------------------------------------------------------- вход
 
@@ -213,10 +214,11 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
 // ---------------------------------------------------------------- приход, расход, пересчёт
 
 class MoveFormPage extends StatefulWidget {
-  const MoveFormPage({super.key, required this.store, required this.kind, this.product});
+  const MoveFormPage({super.key, required this.store, required this.kind, this.product, this.initialPrice});
   final Store store;
   final String kind; // in, out, adjust
   final Product? product;
+  final double? initialPrice; // сумма из калькулятора
 
   @override
   State<MoveFormPage> createState() => _MoveFormPageState();
@@ -235,6 +237,12 @@ class _MoveFormPageState extends State<MoveFormPage> {
   void initState() {
     super.initState();
     _p = widget.product;
+    final ip = widget.initialPrice;
+    if (ip != null) {
+      _qty.text = '1';
+      _price.text = fmtQty(ip);
+      _priceTouched = true;
+    }
     _applyDefaults();
   }
 
@@ -276,7 +284,7 @@ class _MoveFormPageState extends State<MoveFormPage> {
     if (p != null && mounted) {
       setState(() {
         _p = p;
-        _priceTouched = false;
+        _priceTouched = widget.initialPrice != null;
         _applyDefaults();
       });
     }
@@ -444,17 +452,49 @@ class _MoveFormPageState extends State<MoveFormPage> {
 
 // ---------------------------------------------------------------- карточка товара
 
-class ProductFormPage extends StatefulWidget {
-  const ProductFormPage({super.key, required this.store, this.product, this.preCode});
+class ProductFormPage extends StatelessWidget {
+  const ProductFormPage({super.key, required this.store, this.preCode, this.dialog = false});
+  final Store store;
+  final String? preCode;
+  final bool dialog;
+
+  @override
+  Widget build(BuildContext context) {
+    final form = SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: ProductForm(store: store, preCode: preCode),
+    );
+    if (!dialog) return Scaffold(appBar: AppBar(title: const Text('➕ Новый товар')), body: SafeArea(child: form));
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
+            child: Row(children: [
+              const Expanded(child: Text('➕ Новый товар', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+              IconButton(tooltip: 'Закрыть', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+            ]),
+          ),
+          Flexible(child: form),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Поля товара: для нового товара и для правки прямо в карточке.
+class ProductForm extends StatefulWidget {
+  const ProductForm({super.key, required this.store, this.product, this.preCode});
   final Store store;
   final Product? product;
   final String? preCode;
 
   @override
-  State<ProductFormPage> createState() => _ProductFormPageState();
+  State<ProductForm> createState() => _ProductFormState();
 }
 
-class _ProductFormPageState extends State<ProductFormPage> {
+class _ProductFormState extends State<ProductForm> {
   late final TextEditingController _name;
   late final TextEditingController _cat;
   late final TextEditingController _sku;
@@ -487,6 +527,28 @@ class _ProductFormPageState extends State<ProductFormPage> {
     final pre = widget.preCode;
     if (pre != null && !codes.contains(pre)) codes.add(pre);
     _codes = TextEditingController(text: codes.join(', '));
+  }
+
+  /// Если товар изменили на другом устройстве, обновляет нетронутые поля,
+  /// чтобы «Сохранить» не вернуло старые значения.
+  @override
+  void didUpdateWidget(ProductForm old) {
+    super.didUpdateWidget(old);
+    final a = old.product, b = widget.product;
+    if (a == null || b == null) return;
+    void sync(TextEditingController c, String Function(Product) text) {
+      if (c.text == text(a) && text(a) != text(b)) c.text = text(b);
+    }
+
+    sync(_name, (p) => p.name);
+    sync(_cat, (p) => p.category);
+    sync(_sku, (p) => p.sku);
+    sync(_unit, (p) => p.unit);
+    sync(_price, (p) => p.price == null ? '' : fmtQty(p.price!));
+    sync(_cost, (p) => p.cost == null ? '' : fmtQty(p.cost!));
+    sync(_min, (p) => p.minStock > 0 ? fmtQty(p.minStock) : '');
+    sync(_note, (p) => p.note);
+    sync(_codes, (p) => p.barcodes.join(', '));
   }
 
   @override
@@ -563,10 +625,15 @@ class _ProductFormPageState extends State<ProductFormPage> {
       await widget.store.saveProduct(id: _p?.id, data: data, startQty: start ?? 0);
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
-      Navigator.of(context).pop();
+      final added = _p == null;
+      if (added) {
+        Navigator.of(context).pop();
+      } else {
+        setState(() => _busy = false);
+      }
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(_p == null ? 'Товар добавлен: $nm' : 'Товар сохранён')));
+        ..showSnackBar(SnackBar(content: Text(added ? 'Товар добавлен: $nm' : 'Товар сохранён')));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -583,167 +650,97 @@ class _ProductFormPageState extends State<ProductFormPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Убрать товар из списка?'),
+        title: const Text('Удалить товар из списка?'),
         content: const Text('История операций сохранится. Вернуть товар можно в меню «Убранные товары».'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Убрать')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Удалить')),
         ],
       ),
     );
     if (ok != true || !mounted) return;
     try {
       await widget.store.setArchived(p.id, true);
-      if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) setState(() => _err = errText(e));
     }
   }
 
+  Widget _field(TextEditingController c, String label, {bool number = false, String? hint, Widget? suffix}) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(color: kMuted, fontSize: 13)),
+          const SizedBox(height: 4),
+          TextField(
+            controller: c,
+            keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : null,
+            decoration: InputDecoration(hintText: hint, suffixIcon: suffix, isDense: true),
+          ),
+        ]),
+      );
+
+  Widget _pair(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: a),
+        const SizedBox(width: 10),
+        Expanded(child: b),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final cats = widget.store.active.map((p) => p.category).where((c) => c.isNotEmpty).toSet().toList()..sort();
-    return Scaffold(
-      appBar: AppBar(title: Text(_p == null ? 'Новый товар' : 'Изменить товар')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+    final isNew = _p == null;
+    final save = FilledButton(
+      onPressed: _busy ? null : _save,
+      child: Text(_busy ? 'Сохраняю…' : (isNew ? '✅ Добавить товар' : '✅ Сохранить')),
+    );
+    final codeButtons = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (canScan) IconButton(tooltip: 'Сканировать', icon: const Icon(Icons.qr_code_scanner), onPressed: _scan),
+      IconButton(
+        tooltip: 'Создать свой штрихкод',
+        icon: const Icon(Icons.auto_awesome),
+        onPressed: () {
+          final c = widget.store.genEan();
+          if (c.isNotEmpty) _addCode(c);
+        },
+      ),
+    ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _field(_name, 'Название', hint: 'Например: XROS 0.8'),
+      _field(
+        _cat,
+        'Категория',
+        hint: 'Выберите или создайте',
+        suffix: cats.isEmpty
+            ? null
+            : PopupMenuButton<String>(
+                icon: const Icon(Icons.arrow_drop_down),
+                onSelected: (c) => setState(() => _cat.text = c),
+                itemBuilder: (_) => [for (final c in cats) PopupMenuItem(value: c, child: Text(c))],
+              ),
+      ),
+      _pair(_field(_price, 'Цена, BYN', number: true), _field(_cost, 'Закупка, BYN', number: true)),
+      if (isNew) _pair(_field(_start, 'Начальный остаток', number: true), _field(_sku, 'Артикул', hint: 'необязательно')) else _field(_sku, 'Артикул'),
+      _field(_codes, 'Штрихкод', hint: 'отсканируйте', suffix: codeButtons),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        maintainState: true,
+        title: const Text('Дополнительно', style: TextStyle(color: kMuted, fontSize: 13)),
         children: [
-          TextField(
-            controller: _name,
-            autofocus: _p == null,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Название', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _cat,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Категория', border: OutlineInputBorder()),
-          ),
-          if (cats.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final c in cats) ActionChip(label: Text(c), onPressed: () => setState(() => _cat.text = c)),
-              ],
-            ),
-          ],
-          const SizedBox(height: 12),
-          TextField(
-            controller: _sku,
-            decoration: const InputDecoration(labelText: 'Артикул', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _codes,
-            decoration: const InputDecoration(
-              labelText: 'Штрихкоды',
-              helperText: 'Можно несколько через запятую. USB-сканер сам вводит цифры в это поле.',
-              helperMaxLines: 2,
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (canScan)
-                OutlinedButton.icon(
-                  onPressed: _scan,
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text('Сканировать'),
-                ),
-              OutlinedButton.icon(
-                onPressed: () {
-                  final c = widget.store.genEan();
-                  if (c.isNotEmpty) _addCode(c);
-                },
-                icon: const Icon(Icons.auto_awesome),
-                label: const Text('Создать свой'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _price,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Цена продажи', border: OutlineInputBorder()),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _cost,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Закупка', border: OutlineInputBorder()),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _unit,
-                  decoration: const InputDecoration(labelText: 'Единица', border: OutlineInputBorder()),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _min,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Мало, если осталось', border: OutlineInputBorder()),
-                ),
-              ),
-            ],
-          ),
-          if (_p == null) ...[
-            const SizedBox(height: 12),
-            TextField(
-              controller: _start,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Сколько сейчас на складе',
-                helperText: 'Запишется как начальный остаток.',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          TextField(
-            controller: _note,
-            decoration: const InputDecoration(labelText: 'Заметка', border: OutlineInputBorder()),
-          ),
-          if (_err != null) ...[
-            const SizedBox(height: 12),
-            Text(_err!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w500)),
-          ],
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy ? null : _save,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Text(_busy ? 'Сохраняю…' : (_p == null ? 'Добавить товар' : 'Сохранить')),
-            ),
-          ),
-          if (_p != null) ...[
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _archive,
-              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-              child: const Text('Убрать из списка'),
-            ),
-          ],
+          _pair(_field(_unit, 'Единица'), _field(_min, 'Мало, если осталось', number: true)),
+          _field(_note, 'Заметка'),
         ],
       ),
-    );
+      if (_err != null)
+        Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_err!, style: const TextStyle(color: kRed))),
+      if (isNew)
+        _pair(OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')), save)
+      else
+        Row(children: [
+          Expanded(child: save),
+          const SizedBox(width: 10),
+          OutlinedButton(onPressed: _archive, style: OutlinedButton.styleFrom(foregroundColor: kRed), child: const Text('🗑️ Удалить')),
+        ]),
+    ]);
   }
 }
 
