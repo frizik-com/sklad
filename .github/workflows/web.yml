@@ -1,44 +1,34 @@
-name: Веб-версия для iPhone
-
+name: Web Build & Deploy
 on:
-  workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [ "main" ]
+  workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
 jobs:
-  web:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
-      - name: Создать файлы веб-версии
-        shell: bash
-        run: |
-          flutter create --platforms=web --project-name sklad _tmp_app
-          cp -r _tmp_app/web ./web
-          rm -rf _tmp_app
-          sed -i 's/<title>[^<]*<\/title>/<title>Учёт склада<\/title>/' web/index.html
-          sed -i 's/\(apple-mobile-web-app-title" content="\)[^"]*/\1Склад/' web/index.html
-          sed -i 's/"name": "[^"]*"/"name": "Учёт склада"/; s/"short_name": "[^"]*"/"short_name": "Склад"/' web/manifest.json
       - run: flutter pub get
-      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+      - run: flutter build web --base-href "/sklad/"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
-      - id: deploy
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
         uses: actions/deploy-pages@v4
