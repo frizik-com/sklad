@@ -1,14 +1,56 @@
-          python3 -c '
-          p = "android/app/src/main/AndroidManifest.xml"
-          s = open(p).read()
-          perms = """    <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.CAMERA"/>
-              <uses-feature android:name="android.hardware.camera" android:required="false"/>
-          """
-          mlkit = """        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui"/>
-          """
-          s = s.replace("<application", perms + "    <application", 1)
-          s = s.replace("</application>", mlkit + "    </application>", 1)
-          s = s.replace("android:label=\"sklad\"", "android:label=\"Учёт склада\"")
-          open(p, "w").write(s)
-          '
+name: Сборка приложения
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  android:
+    name: Android (APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Создать файлы Android и добавить права на камеру
+        shell: bash
+        run: |
+          flutter create --platforms=android --project-name sklad --org com.sklad _tmp_app
+          cp -r _tmp_app/android ./android
+          rm -rf _tmp_app
+          python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); s=s.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/><uses-permission android:name=\"android.permission.CAMERA\"/><uses-feature android:name=\"android.hardware.camera\" android:required=\"false\"/><application", 1); s=s.replace("</application>", "<meta-data android:name=\"com.google.mlkit.vision.DEPENDENCIES\" android:value=\"barcode_ui\"/></application>", 1); s=s.replace("android:label=\"sklad\"", "android:label=\"Учёт склада\""); open(p,"w").write(s)'
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sklad-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Создать файлы Windows
+        shell: bash
+        run: |
+          flutter create --platforms=windows --project-name sklad --org com.sklad _tmp_app
+          cp -r _tmp_app/windows ./windows
+          rm -rf _tmp_app
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sklad-windows
+          path: build/windows/x64/runner/Release
