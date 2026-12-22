@@ -22,7 +22,6 @@ class _ScanPageState extends State<ScanPage> {
   @override
   void initState() {
     super.initState();
-    if (kIsWeb) _web();
   }
 
   Future<void> _web() async {
@@ -95,7 +94,17 @@ class _ScanPageState extends State<ScanPage> {
           if (kIsWeb)
             Center(child: FilledButton(onPressed: _web, child: const Text('Открыть камеру')))
           else
-            MobileScanner(controller: _controller, onDetect: _onDetect),
+            MobileScanner(
+              controller: _controller,
+              onDetect: _onDetect,
+              errorBuilder: (context, error, child) => Align(
+                alignment: const Alignment(0, -0.6),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text('Ошибка камеры: ${error.errorCode.name}\n${error.errorDetails?.message ?? ''}', textAlign: TextAlign.center),
+                ),
+              ),
+            ),
           if (!kIsWeb) Center(
             child: Container(
               width: 280,
