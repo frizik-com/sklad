@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import 'web_scan_stub.dart' if (dart.library.js_interop) 'web_scan.dart';
+
 /// Экран камеры: сканирует штрихкод в реальном времени и возвращает его цифры.
 class ScanPage extends StatefulWidget {
   const ScanPage({super.key});
@@ -11,15 +13,29 @@ class ScanPage extends StatefulWidget {
 }
 
 class _ScanPageState extends State<ScanPage> {
-  final MobileScannerController _controller = MobileScannerController(
+  late final MobileScannerController _controller = MobileScannerController(
     detectionSpeed: DetectionSpeed.noDuplicates,
     facing: CameraFacing.back,
   );
   bool _done = false;
 
   @override
+  void initState() {
+    super.initState();
+    if (kIsWeb) _web();
+  }
+
+  Future<void> _web() async {
+    final v = await scanWeb();
+    if (v != null && v.isNotEmpty && mounted && !_done) {
+      _done = true;
+      Navigator.of(context).pop(v);
+    }
+  }
+
+  @override
   void dispose() {
-    _controller.dispose();
+    if (!kIsWeb) _controller.dispose();
     super.dispose();
   }
 
@@ -76,8 +92,11 @@ class _ScanPageState extends State<ScanPage> {
       ),
       body: Stack(
         children: [
-          MobileScanner(controller: _controller, onDetect: _onDetect),
-          Center(
+          if (kIsWeb)
+            Center(child: FilledButton(onPressed: _web, child: const Text('Открыть камеру')))
+          else
+            MobileScanner(controller: _controller, onDetect: _onDetect),
+          if (!kIsWeb) Center(
             child: Container(
               width: 280,
               height: 160,

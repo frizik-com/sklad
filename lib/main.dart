@@ -26,34 +26,36 @@ class SkladApp extends StatelessWidget {
       locale: const Locale('ru'),
       supportedLocales: const [Locale('ru')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: _buildTheme(Brightness.light),
-      darkTheme: _buildTheme(Brightness.dark),
+      theme: _buildTheme(),
       home: const Gate(),
     );
   }
 }
 
-ThemeData _buildTheme(Brightness b) {
-  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF2457C5), brightness: b);
+ThemeData _buildTheme() {
+  const bg = Color(0xFF17151E), card = Color(0xFF211E2B), field = Color(0xFF322D45);
+  const accent = Color(0xFFC9B6F0);
+  final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark).copyWith(
+    primary: accent,
+    onPrimary: bg,
+    secondaryContainer: field,
+    surface: bg,
+    surfaceContainerLow: card,
+    surfaceContainer: card,
+    surfaceContainerHigh: card,
+    surfaceContainerHighest: field,
+  );
+  final round = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: scheme.surface,
-    appBarTheme: AppBarTheme(
-      centerTitle: false,
-      scrolledUnderElevation: 0,
-      backgroundColor: scheme.surface,
-      titleTextStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: scheme.onSurface),
-    ),
-    navigationBarTheme: const NavigationBarThemeData(height: 68),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-    ),
-    chipTheme: ChipThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    ),
+    scaffoldBackgroundColor: bg,
+    appBarTheme: const AppBarTheme(backgroundColor: bg, scrolledUnderElevation: 0),
+    cardTheme: CardThemeData(color: card, elevation: 0, shape: round),
+    navigationBarTheme: const NavigationBarThemeData(height: 68, backgroundColor: card, indicatorColor: field),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: round, minimumSize: const Size(64, 48))),
+    inputDecorationTheme: InputDecorationTheme(border: OutlineInputBorder(borderRadius: BorderRadius.circular(14))),
+    chipTheme: ChipThemeData(shape: round, selectedColor: field),
   );
 }
 
