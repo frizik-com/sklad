@@ -53,7 +53,7 @@ List<String> parseCodes(String s) {
 
 String errText(Object e) {
   if (e is PostgrestException) {
-    if (e.code == '42501') return 'Нет прав на запись. Войдите заново.';
+    if (e.code == '42501') return 'Нет доступа к таблице в базе.';
     return e.message;
   }
   if (e is AuthException) return e.message;

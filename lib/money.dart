@@ -85,8 +85,6 @@ class _MoneyPageState extends State<MoneyPage> {
         bought += m.qty * cost;
       }
     }
-    final expenses = entries.where((c) => c.kind == 'expense').toList();
-    final spent = -expenses.fold(0.0, (a, c) => a + c.amount);
     const names = {'in': 'Внесение', 'out': 'Снятие', 'expense': 'Расход'};
     String label(CashEntry c) => c.note.isEmpty ? names[c.kind] ?? c.kind : c.note;
 
@@ -115,15 +113,14 @@ class _MoneyPageState extends State<MoneyPage> {
       if (noCash)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Text('Касса не загрузилась: ${s.cashError}. Если нет таблицы cash, выполните supabase/money.sql.', style: const TextStyle(color: kRed)),
+          child: Text('Касса не загрузилась: ${s.cashError} Выполните supabase/money.sql в Supabase.', style: const TextStyle(color: kRed)),
         ),
       Pills(labels: const ['Сегодня', '7 дней', 'Месяц', 'Всё время', 'Свой период'], selected: period, onTap: pick),
       const SizedBox(height: 12),
-      Grid(children: [
+      Grid(wide: 3, narrow: 1, children: [
         StatCard('Выручка', fmtMoney(revenue), color: kAccent),
         StatCard('Закупка проданного', fmtMoney(-bought), color: kRed),
-        StatCard('Расходы', fmtMoney(-spent), color: kRed),
-        StatCard('Чистая прибыль', fmtMoney(revenue - bought - spent),
+        StatCard('Чистая прибыль', fmtMoney(revenue - bought),
             color: kGreen, note: noCost == 0 ? null : 'нет закупки у $noCost продаж', noteColor: kAmber),
       ]),
       const SizedBox(height: 12),
@@ -140,15 +137,9 @@ class _MoneyPageState extends State<MoneyPage> {
         Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: kRed), onPressed: () => add('out', 'Снять из кассы'), child: const Text('− Снять'))),
       ]),
       const SizedBox(height: 12),
-      Grid(wide: 2, narrow: 1, children: [
-        Panel(title: 'Расходы', children: [
-          for (final c in expenses) Line(label(c), fmtMoney(c.amount), sub: dateStr(c.createdAt)),
-          SizedBox(width: double.infinity, child: FilledButton(onPressed: () => add('expense', 'Новый расход'), child: const Text('+ Добавить расход'))),
-        ]),
-        Panel(title: 'Движение денег', children: [
-          if (feed.isEmpty) const Text('За этот период записей нет', style: TextStyle(color: kMuted)),
-          for (final e in feed.take(30)) Line(e.$2, money(e.$3), color: e.$3 < 0 ? kRed : kGreen, sub: '${dateStr(e.$1)}, ${hhmm(e.$1)}'),
-        ]),
+      Panel(title: 'Движение денег', children: [
+        if (feed.isEmpty) const Text('За этот период записей нет', style: TextStyle(color: kMuted)),
+        for (final e in feed.take(30)) Line(e.$2, money(e.$3), color: e.$3 < 0 ? kRed : kGreen, sub: '${dateStr(e.$1)}, ${hhmm(e.$1)}'),
       ]),
       const SizedBox(height: 12),
       OutlinedButton(onPressed: export, child: const Text('⭳ Выгрузить в Excel (CSV)')),

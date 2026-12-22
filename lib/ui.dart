@@ -727,7 +727,7 @@ class _SalesTabState extends State<SalesTab> {
       const SizedBox(height: 12),
       Grid(wide: 3, children: [
         stat('Выручка', revenue, s.revenue(prev), Colors.white),
-        stat('Прибыль по товарам', profit, s.grossProfit(prev), kGreen),
+        stat('Чистая прибыль', profit, s.grossProfit(prev), kGreen),
         stat('Средний чек', avg, prevAvg, Colors.white),
       ]),
       const SizedBox(height: 12),

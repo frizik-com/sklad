@@ -251,12 +251,12 @@ class Dashboard extends StatelessWidget {
       const PageTitle('Сегодня'),
       Grid(children: [
         stat('Выручка', store.revenue(t), store.revenue(y), kAccent),
-        stat('Прибыль по товарам', store.grossProfit(t), store.grossProfit(y), kGreen),
+        stat('Чистая прибыль', store.grossProfit(t), store.grossProfit(y), kGreen),
         stat('Продаж', t.length.toDouble(), y.length.toDouble(), kBlue, money: false),
         if (store.cashError == null)
           stat('Денег всего', store.cashTotal(), store.cashTotal(before: today), kGreen)
         else
-          const StatCard('Денег всего', '—', note: 'нет таблицы cash'),
+          const StatCard('Денег всего', '—', note: 'касса недоступна'),
       ]),
       const SizedBox(height: 12),
       LayoutBuilder(
