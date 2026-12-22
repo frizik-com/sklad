@@ -23,7 +23,6 @@ class _ScanPageState extends State<ScanPage> {
       _controller = MobileScannerController(
         detectionSpeed: DetectionSpeed.normal,
         facing: CameraFacing.back,
-        cameraResolution: const Size(1280, 720),
       );
     }
   }
