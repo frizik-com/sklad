@@ -753,6 +753,22 @@ class _SalesTabState extends State<SalesTab> {
           ]),
         ]),
     ]);
+    // отдельное сравнение расходников XROS, в штуках
+    double sold(String key) => sales.fold(0.0, (a, m) => _isXros(s.byId(m.productId)?.name ?? m.productName, key) ? a + m.qty : a);
+    final x4 = sold('0.4'), x6 = sold('0.6');
+    final xros = Panel(title: 'XROS 0.4 и 0.6', children: [
+      if (x4 + x6 == 0)
+        empty
+      else
+        Wrap(spacing: 20, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(width: 150, height: 150, child: CustomPaint(painter: _Donut([(x4, kAccent), (x6, kAmber)]))),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('● XROS 0.4 — ${fmtQty(x4)} шт', style: const TextStyle(color: kAccent)),
+            const SizedBox(height: 6),
+            Text('● XROS 0.6 — ${fmtQty(x6)} шт', style: const TextStyle(color: kAmber)),
+          ]),
+        ]),
+    ]);
     final topPanel = Panel(title: 'Топ товаров', children: [
       if (top.isEmpty) empty,
       for (var i = 0; i < top.length && i < 5; i++) Line('${i + 1}. ${top[i].$1}', '${fmtQty(top[i].$2)} шт · ${fmtMoney(top[i].$3)}'),
@@ -762,13 +778,14 @@ class _SalesTabState extends State<SalesTab> {
       const PageTitle('💰 Продажи'),
       Pills(labels: const ['Сегодня', '7 дней', '30 дней', 'Всё'], selected: _period, onTap: (i) => setState(() => _period = i)),
       const SizedBox(height: 12),
-      Grid(wide: 3, children: [
+      Grid(wide: 4, children: [
         stat('Выручка', revenue, s.revenue(prev), Colors.white),
         stat('Чистая прибыль', profit, s.grossProfit(prev), kGreen),
         stat('Средний чек', avg, prevAvg, Colors.white),
+        StatCard('Продано штук', fmtQty(sales.fold(0.0, (a, m) => a + m.qty)), color: Colors.white, note: ' ', noteColor: kGreen),
       ]),
       const SizedBox(height: 12),
-      Grid(wide: 2, narrow: 1, children: [donut, topPanel]),
+      Grid(wide: 3, narrow: 1, children: [donut, xros, topPanel]),
       const SizedBox(height: 12),
       Panel(title: 'Последние продажи', children: [
         if (sales.isEmpty) empty,
@@ -778,6 +795,8 @@ class _SalesTabState extends State<SalesTab> {
     ]);
   }
 }
+
+bool _isXros(String name, String ohm) => name.toUpperCase().contains('XROS') && name.replaceAll(',', '.').contains(ohm);
 
 class _Donut extends CustomPainter {
   _Donut(this.parts);

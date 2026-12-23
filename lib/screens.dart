@@ -20,6 +20,18 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final store = Store();
   int tab = 0;
+  final Map<int, Widget> _pages = {};
+
+  Widget _page(int i) => switch (i) {
+        0 => Dashboard(store: store),
+        1 => StockTab(store: store),
+        2 => MovesTab(store: store),
+        3 => SalesTab(store: store),
+        4 => MoneyPage(store: store),
+        5 => CalcPage(store: store),
+        6 => PriceTab(store: store),
+        _ => morePage(),
+      };
   static const nav = [
     ('🏠', 'Главная'),
     ('📦', 'Склад'),
@@ -165,14 +177,8 @@ class _HomePageState extends State<HomePage> {
             child: !store.ready
                 ? const Center(child: CircularProgressIndicator())
                 : IndexedStack(index: tab, sizing: StackFit.expand, children: [
-                    Dashboard(store: store),
-                    StockTab(store: store),
-                    MovesTab(store: store),
-                    SalesTab(store: store),
-                    MoneyPage(store: store),
-                    CalcPage(store: store),
-                    PriceTab(store: store),
-                    morePage(),
+                    // перерисовываем только открытую вкладку, остальные не трогаем
+                    for (var i = 0; i < 8; i++) i == tab ? (_pages[i] = _page(i)) : (_pages[i] ?? const SizedBox()),
                   ]),
           ),
         ]);
