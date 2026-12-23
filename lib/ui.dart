@@ -737,8 +737,8 @@ class _SalesTabState extends State<SalesTab> {
       else
         Wrap(spacing: 20, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
           SizedBox(
-            width: 150,
-            height: 150,
+            width: 120,
+            height: 120,
             child: CustomPaint(painter: _Donut([for (var i = 0; i < cats.length; i++) (cats[i].value, colors[i % colors.length])])),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -761,7 +761,7 @@ class _SalesTabState extends State<SalesTab> {
         empty
       else
         Wrap(spacing: 20, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          SizedBox(width: 150, height: 150, child: CustomPaint(painter: _Donut([(x4, kAccent), (x6, kAmber)]))),
+          SizedBox(width: 120, height: 120, child: CustomPaint(painter: _Donut([(x4, kAccent), (x6, kAmber)]))),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('● XROS 0.4 — ${fmtQty(x4)} шт', style: const TextStyle(color: kAccent)),
             const SizedBox(height: 6),
@@ -785,7 +785,14 @@ class _SalesTabState extends State<SalesTab> {
         StatCard('Продано штук', fmtQty(sales.fold(0.0, (a, m) => a + m.qty)), color: Colors.white, note: ' ', noteColor: kGreen),
       ]),
       const SizedBox(height: 12),
-      Grid(wide: 3, narrow: 1, children: [donut, xros, topPanel]),
+      // две диаграммы всегда рядом, даже на телефоне
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: donut),
+        const SizedBox(width: 10),
+        Expanded(child: xros),
+      ]),
+      const SizedBox(height: 12),
+      topPanel,
       const SizedBox(height: 12),
       Panel(title: 'Последние продажи', children: [
         if (sales.isEmpty) empty,
