@@ -7,6 +7,7 @@ import 'data.dart';
 import 'extra.dart';
 import 'forms.dart';
 import 'money.dart';
+import 'sell.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -70,6 +71,12 @@ class _HomePageState extends State<HomePage> {
         for (final e in extra) ListTile(title: Text(e.$1, style: const TextStyle(color: kMuted)), onTap: e.$2),
       ]);
 
+  Widget sellButton() => FilledButton(
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SellPage(store: store))),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+        child: const Text('🛒 Продать', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+      );
+
   Widget sidebar() => Container(
         width: 200,
         color: kCard,
@@ -79,6 +86,7 @@ class _HomePageState extends State<HomePage> {
             padding: EdgeInsets.fromLTRB(8, 8, 8, 20),
             child: Text('⚡ $kShopName', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           ),
+          Padding(padding: const EdgeInsets.only(bottom: 12), child: sellButton()),
           for (var i = 0; i < nav.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -173,7 +181,13 @@ class _HomePageState extends State<HomePage> {
             bottom: false,
             child: wide ? Row(children: [sidebar(), Expanded(child: body)]) : body,
           ),
-          bottomNavigationBar: wide ? null : bottomBar(),
+          bottomNavigationBar: wide
+              ? null
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  // на Главной, Складе и Продажах
+                  if (const [0, 1, 3].contains(tab)) Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 8), child: sellButton()),
+                  bottomBar(),
+                ]),
         );
       },
     );
