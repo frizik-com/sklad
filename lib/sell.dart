@@ -31,7 +31,7 @@ class _SellPageState extends State<SellPage> {
     super.dispose();
   }
 
-  double _price(Product p) => (p.price * (100 - _discount)).roundToDouble() / 100;
+  double _price(Product p) => ((p.price ?? 0) * (100 - _discount)).roundToDouble() / 100;
 
   void _change(Product p, int d) => setState(() {
         final n = (_cart[p.id] ?? 0) + d;
@@ -88,7 +88,7 @@ class _SellPageState extends State<SellPage> {
               child: ListTile(
                 onTap: () => _change(p, 1),
                 title: Text(p.name),
-                subtitle: Text('${fmtMoney(p.price)} · осталось ${fmtQty(p.stock)}'),
+                subtitle: Text('${fmtMoney(p.price ?? 0)} · осталось ${fmtQty(p.stock)}'),
                 trailing: _cart[p.id] == null
                     ? const Icon(Icons.add_circle_outline, color: kAccent)
                     : Row(mainAxisSize: MainAxisSize.min, children: [
