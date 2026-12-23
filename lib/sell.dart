@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'config.dart';
 import 'data.dart';
 import 'theme.dart';
+
 /// Продажа нескольких позиций за один раз.
 class SellPage extends StatefulWidget {
   const SellPage({super.key, required this.store});
