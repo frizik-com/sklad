@@ -25,7 +25,7 @@ jobs:
           cp -r _tmp_app/web ./web
           rm -rf _tmp_app
           cp webscan.js web/webscan.js
-          sed -i 's|</body>|<script src="webscan.js"></script>\n</body>|' web/index.html
+          sed -i 's|</body>|<script src="webscan.js?v=2"></script>\n</body>|' web/index.html
       - run: flutter pub get
       - run: flutter build web --base-href "/sklad/"
       - uses: actions/upload-pages-artifact@v3
