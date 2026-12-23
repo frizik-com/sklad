@@ -132,9 +132,9 @@ class _MoneyPageState extends State<MoneyPage> {
       ]),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: kGreen), onPressed: () => add('in', 'Внести в кассу'), child: const Text('+ Внести'))),
+        Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: kGreen, foregroundColor: kBg), onPressed: () => add('in', 'Внести в кассу'), child: const Text('+ Внести'))),
         const SizedBox(width: 12),
-        Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: kRed), onPressed: () => add('out', 'Снять из кассы'), child: const Text('− Снять'))),
+        Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: kRed, foregroundColor: kBg), onPressed: () => add('out', 'Снять из кассы'), child: const Text('− Снять'))),
       ]),
       const SizedBox(height: 12),
       Panel(title: 'Движение денег', children: [

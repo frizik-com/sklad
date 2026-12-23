@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'calc.dart';
 import 'config.dart';
 import 'data.dart';
+import 'extra.dart';
 import 'forms.dart';
 import 'money.dart';
 import 'theme.dart';
@@ -48,6 +50,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<(String, VoidCallback)> get extra => [
+        ('Сверка кассы и остатков', () => go(CheckPage(store: store))),
+        ('Журнал действий', () => go(LogPage(store: store))),
         ('Вставить список товаров', () => go(ImportPage(store: store))),
         ('Убранные товары', () => go(ArchivedPage(store: store))),
         ('Выйти (${store.me})', () => sb.auth.signOut()),
@@ -79,14 +83,14 @@ class _HomePageState extends State<HomePage> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Material(
-                color: tab == i ? kAccent : Colors.transparent,
+                color: tab == i ? kPrimary : Colors.transparent,
                 shape: const StadiumBorder(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => select(i),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    child: Text('${nav[i].$1} ${nav[i].$2}', style: TextStyle(color: tab == i ? kBg : Colors.white)),
+                    child: Text('${nav[i].$1} ${nav[i].$2}', style: const TextStyle(color: Colors.white)),
                   ),
                 ),
               ),
@@ -116,7 +120,7 @@ class _HomePageState extends State<HomePage> {
             for (final i in phone)
               Expanded(
                 child: Material(
-                  color: current == i ? kAccent : Colors.transparent,
+                  color: current == i ? kPrimary : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -124,7 +128,7 @@ class _HomePageState extends State<HomePage> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: DefaultTextStyle.merge(
-                        style: TextStyle(color: current == i ? kBg : Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
                           Text(i == more ? '☰' : nav[i].$1, style: const TextStyle(fontSize: 16)),
                           Text(i == more ? 'Ещё' : (i == 5 ? 'Счёт' : nav[i].$2), maxLines: 1),
@@ -309,78 +313,98 @@ class CalcPage extends StatefulWidget {
 }
 
 class _CalcPageState extends State<CalcPage> {
-  String input = '0';
-  String op = '';
-  double acc = 0;
+  String expr = '';
   double? paid;
-  bool fresh = true;
+  bool done = false; // на экране готовый итог
   final history = <String>[];
 
-  double get value => double.tryParse(input) ?? 0;
-  String show(double v) => v.isFinite ? v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '') : '0';
+  double get value => evalExpr(expr);
+  bool get _opLast => expr.isNotEmpty && '+−×÷'.contains(expr[expr.length - 1]);
+  String get _last => RegExp(r'[\d.]*$').firstMatch(expr)![0]!;
 
-  double apply() => switch (op) {
-        '+' => acc + value,
-        '−' => acc - value,
-        '×' => acc * value,
-        '÷' => value == 0 ? 0 : acc / value,
-        _ => value,
-      };
+  void _remember(String line) {
+    history.insert(0, line);
+    if (history.length > 6) history.removeLast();
+  }
 
   void press(String k) {
     HapticFeedback.selectionClick();
     setState(() {
       paid = null;
       if (k == 'C') {
-        input = '0';
-        op = '';
-        acc = 0;
-        fresh = true;
+        expr = '';
       } else if (k == '⌫') {
-        input = input.length > 1 ? input.substring(0, input.length - 1) : '0';
-      } else if (k == '%') {
-        input = show(op == '+' || op == '−' ? acc * value / 100 : value / 100);
-      } else if (const ['+', '−', '×', '÷', '='].contains(k)) {
-        if (op.isNotEmpty && (!fresh || k == '=')) {
-          final b = value;
-          final result = show(apply());
-          history.insert(0, '${show(acc)} $op ${show(b)} = $result');
-          if (history.length > 4) history.removeLast();
-          input = result;
+        if (expr.isNotEmpty) expr = expr.substring(0, expr.length - 1);
+      } else if (k == '=') {
+        if (RegExp(r'[+−×÷]').hasMatch(expr) && !_opLast) {
+          _remember('$expr = ${showNum(value)}');
+          expr = showNum(value);
+          done = true;
         }
-        acc = value;
-        op = k == '=' ? '' : k;
-        fresh = true;
+        return;
+      } else if ('+−×÷'.contains(k)) {
+        if (_opLast) expr = expr.substring(0, expr.length - 1);
+        if (expr.isNotEmpty) expr += k;
+      } else if (k == '%') {
+        final n = _last;
+        final v = double.tryParse(n);
+        if (v != null) {
+          final head = expr.substring(0, expr.length - n.length);
+          final part = head.endsWith('+') || head.endsWith('−') ? evalExpr(head) * v / 100 : v / 100;
+          expr = head + showNum(part);
+        }
       } else {
-        if (fresh) input = '0';
-        fresh = false;
+        if (done) expr = '';
+        final n = _last;
         if (k == '.') {
-          if (!input.contains('.')) input += '.';
+          if (!n.contains('.')) expr += n.isEmpty ? '0.' : '.';
+        } else if (n == '0') {
+          if (k != '0' && k != '00') expr = expr.substring(0, expr.length - 1) + k;
         } else {
-          input = input == '0' ? (k == '00' ? '0' : k) : input + k;
+          expr += n.isEmpty && k == '00' ? '0' : k;
         }
       }
+      done = false;
     });
   }
 
-  void setValue(double v) => setState(() {
-        input = show(v);
-        fresh = false;
+  /// Кнопка цены добавляет товар к сумме.
+  void addPrice(int p) => setState(() {
+        if (done) expr = '';
+        if (expr.isNotEmpty && !_opLast) expr += '+';
+        expr += '$p';
+        done = false;
         paid = null;
       });
 
-  Widget key(String label, VoidCallback onTap, {Color color = kKey, double height = 52}) => Padding(
-        padding: const EdgeInsets.all(3),
+  /// Скидка на всю сумму.
+  void discount(int d) {
+    if (value <= 0) return;
+    setState(() {
+      final result = showNum(value * (100 - d) / 100);
+      _remember('${showNum(value)} −$d% = $result');
+      expr = result;
+      done = true;
+      paid = null;
+    });
+  }
+
+  Widget key(String label, VoidCallback onTap,
+          {Color color = kCard, Color text = const Color(0xFFD9D6E0), Color? line, double height = 56}) =>
+      Padding(
+        padding: const EdgeInsets.all(4),
         child: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: color,
-            foregroundColor: color == kKey ? Colors.white : kBg,
+            foregroundColor: text,
+            side: line == null ? null : BorderSide(color: line),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             minimumSize: Size(0, height),
             fixedSize: Size.fromHeight(height),
             padding: EdgeInsets.zero,
           ),
           onPressed: onTap,
-          child: Text(label, style: const TextStyle(fontSize: 18)),
+          child: Text(label, style: TextStyle(fontSize: height > 50 ? 22 : 17, fontWeight: FontWeight.w600)),
         ),
       );
 
@@ -394,27 +418,54 @@ class _CalcPageState extends State<CalcPage> {
     ['00', '0', '.', '='],
   ];
 
-  Widget display() => Align(
-        alignment: Alignment.centerRight,
-        child: FittedBox(fit: BoxFit.scaleDown, child: Text(input, style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w700))),
+  Widget display() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: const Color(0x669D8AC7)),
+          gradient: const LinearGradient(
+              begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1D1A28), Color(0xFF131219)]),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(expr.isEmpty ? ' ' : expr, textAlign: TextAlign.right, style: const TextStyle(fontSize: 19, color: kMuted)),
+          SizedBox(
+            height: 96,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text('${showNum(value)} $kCurrency', style: const TextStyle(fontSize: 76, fontWeight: FontWeight.w800, color: kOnPrimary)),
+            ),
+          ),
+        ]),
       );
 
-  Widget keypad(double height) => Column(children: [
+  Widget keypad() => Column(children: [
         for (final r in rows)
-          row([for (final k in r) key(k, () => press(k), color: '÷×−+='.contains(k) ? kAccent : kKey, height: height)]),
+          row([
+            for (final k in r)
+              key(k, () => press(k),
+                  color: k == '=' ? kPrimary : ('÷×−+'.contains(k) ? kKey : (const ['C', '⌫', '%'].contains(k) ? kField : kCard)),
+                  text: '÷×−+'.contains(k) ? kOpText : (const ['C', '⌫', '%'].contains(k) ? kAccent : kOnPrimary)),
+          ]),
       ]);
 
-  List<Widget> prices() => [for (final p in const [15.0, 20.0, 25.0]) key(show(p), () => setValue(p), height: 44)];
-  List<Widget> discounts() => [for (final d in const [5, 10]) key('−$d%', () => setValue(value * (100 - d) / 100), height: 44)];
+  List<Widget> extras() => [
+        row([
+          for (final p in const [12, 13, 15, 20, 25])
+            key('$p', () => addPrice(p), color: Colors.transparent, text: kAccent, line: const Color(0x889D8AC7), height: 44),
+        ]),
+        row([for (final d in const [5, 10]) key('Скидка −$d%', () => discount(d), color: kField, text: kAccent, height: 40)]),
+      ];
 
   List<Widget> payment() => [
         const Padding(padding: EdgeInsets.all(4), child: Text('Покупатель дал')),
-        row([for (final m in const [20.0, 50.0, 100.0]) key(show(m), () => setState(() => paid = m), height: 44)]),
+        row([for (final m in const [20.0, 50.0, 100.0]) key(showNum(m), () => setState(() => paid = m), height: 46)]),
         Padding(
           padding: const EdgeInsets.all(6),
           child: Text(
             paid == null ? 'Сдача: —' : (paid! < value ? 'Не хватает ${fmtMoney(value - paid!)}' : 'Сдача: ${fmtMoney(paid! - value)}'),
-            style: const TextStyle(fontSize: 19),
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
           ),
         ),
         row([
@@ -422,43 +473,32 @@ class _CalcPageState extends State<CalcPage> {
             Navigator.of(context).push(MaterialPageRoute<void>(
               builder: (_) => MoveFormPage(store: widget.store, kind: 'out', initialPrice: value > 0 ? value : null),
             ));
-          }, color: kGreen),
+          }, color: kPrimary, text: kOnPrimary),
         ]),
       ];
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
-      if (c.maxWidth >= 640) {
-        final h = ((c.maxHeight - 160) / 5).clamp(52.0, 110.0);
-        return Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: SingleChildScrollView(child: Column(children: [display(), keypad(h)]))),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 260,
-              child: ListView(children: [
-                const Padding(padding: EdgeInsets.all(4), child: Text('Цены')),
-                row(prices()),
-                const Padding(padding: EdgeInsets.all(4), child: Text('Скидка')),
-                row(discounts()),
-                ...payment(),
-                const Padding(padding: EdgeInsets.all(4), child: Text('История')),
-                for (final h in history) Line(h, ''),
-              ]),
-            ),
-          ]),
-        );
+      final main = [display(), const SizedBox(height: 6), ...extras(), keypad()];
+      if (c.maxWidth < 700) {
+        return ListView(padding: const EdgeInsets.all(10), children: [const PageTitle('🧮 Калькулятор'), ...main, ...payment()]);
       }
-      return ListView(padding: const EdgeInsets.all(10), children: [
-        const PageTitle('🧮 Калькулятор'),
-        Panel(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), children: [display()]),
-        const SizedBox(height: 6),
-        row([...prices(), ...discounts()]),
-        keypad(48),
-        ...payment(),
-      ]);
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 420, child: Column(children: main)),
+          const SizedBox(width: 16),
+          SizedBox(
+            width: 260,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ...payment(),
+              const Padding(padding: EdgeInsets.all(4), child: Text('История')),
+              for (final h in history) Line(h, ''),
+            ]),
+          ),
+        ]),
+      );
     });
   }
 }

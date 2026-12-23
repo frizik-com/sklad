@@ -5,15 +5,16 @@ import 'package:share_plus/share_plus.dart';
 
 import 'data.dart';
 
-const kBg = Color(0xFF17151E), kCard = Color(0xFF211E2B), kField = Color(0xFF302C3F);
-const kKey = Color(0xFF322D45), kAccent = Color(0xFFC9B6F0), kLine = Color(0xFF3D3850);
+const kBg = Color(0xFF0D0C11), kCard = Color(0xFF16151B), kField = Color(0xFF1E1C25);
+const kKey = Color(0xFF2B2540), kAccent = Color(0xFFB4A9D0), kLine = Color(0xFF322D42);
+const kPrimary = Color(0xFF53467A), kOnPrimary = Color(0xFFECEAF0), kOpText = Color(0xFFCFC2EE);
 const kGreen = Color(0xFFA9CCA0), kRed = Color(0xFFD6A0AE), kAmber = Color(0xFFBB9A68);
-const kBlue = Color(0xFF93B5D6), kMuted = Color(0xFFA5A1B3), kTeal = Color(0xFF4F8F8A);
+const kBlue = Color(0xFF93B5D6), kMuted = Color(0xFF9B97A8), kTeal = Color(0xFF3C6E6A);
 
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: kAccent, brightness: Brightness.dark).copyWith(
-    primary: kAccent,
-    onPrimary: kBg,
+    primary: kPrimary,
+    onPrimary: kOnPrimary,
     secondaryContainer: kKey,
     surface: kBg,
     surfaceContainerLow: kCard,
@@ -30,6 +31,7 @@ ThemeData buildTheme() {
     colorScheme: scheme,
     scaffoldBackgroundColor: kBg,
     appBarTheme: const AppBarTheme(backgroundColor: kBg, scrolledUnderElevation: 0),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: kAccent)),
     cardTheme: CardThemeData(color: kCard, elevation: 0, shape: round),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: round, minimumSize: const Size(64, 48))),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -46,6 +48,7 @@ ThemeData buildTheme() {
       border: border(kLine),
       enabledBorder: border(kLine),
       focusedBorder: border(kAccent),
+      floatingLabelStyle: const TextStyle(color: kAccent),
     ),
     chipTheme: ChipThemeData(shape: round, selectedColor: kKey),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
@@ -161,9 +164,9 @@ Widget pill(String label, bool on, VoidCallback onTap) => OutlinedButton(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 42),
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        backgroundColor: on ? kAccent : Colors.transparent,
-        foregroundColor: on ? kBg : Colors.white,
-        side: BorderSide(color: on ? kAccent : kLine),
+        backgroundColor: on ? kPrimary : Colors.transparent,
+        foregroundColor: Colors.white,
+        side: BorderSide(color: on ? kPrimary : kLine),
       ),
       child: Text(label),
     );

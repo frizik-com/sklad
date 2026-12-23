@@ -64,6 +64,9 @@ Color stockColor(Product p) =>
 
 // ---------------------------------------------------------------- склад
 
+/// Особая «категория»: всё, что закончилось.
+const kGone = '#gone';
+
 class StockTab extends StatefulWidget {
   const StockTab({super.key, required this.store});
   final Store store;
@@ -165,16 +168,44 @@ class _StockTabState extends State<StockTab> {
   Widget build(BuildContext context) {
     final all = s.active;
     final cats = all.map((p) => p.category).where((c) => c.isNotEmpty).toSet().toList()..sort();
-    if (_cat.isNotEmpty && !cats.contains(_cat)) _cat = '';
+    if (_cat.isNotEmpty && _cat != kGone && !cats.contains(_cat)) _cat = '';
     final q = _q.text.trim().toLowerCase();
     final list = all.where((p) {
-      if (_cat.isNotEmpty && p.category != _cat) return false;
-      if (q.isEmpty) return true;
+      if (_cat == kGone && p.stock > 0) return false;
+      if (_cat.isNotEmpty && _cat != kGone && (p.category != _cat || p.stock <= 0)) return false;
+      // в «Все» проданное не показываем, но поиск его находит
+      if (q.isEmpty) return _cat == kGone || p.stock > 0;
       return '${p.name} ${p.sku} ${p.category} ${p.barcodes.join(' ')}'.toLowerCase().contains(q);
     }).toList();
 
+    final keys = ['', ...cats, kGone];
+    String catName(String k) => k.isEmpty ? 'Все' : (k == kGone ? 'Нет в наличии' : k);
+    int count(String k) => all.where((p) => k == kGone ? p.stock <= 0 : p.stock > 0 && (k.isEmpty || p.category == k)).length;
+    Widget catList(void Function(String) pick) => ListView(padding: const EdgeInsets.all(8), children: [
+          for (final k in keys)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Material(
+                color: _cat == k ? kPrimary : kCard,
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => pick(k),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                    child: Row(children: [
+                      Expanded(child: Text(catName(k), style: TextStyle(color: k == kGone && _cat != k ? kRed : Colors.white))),
+                      Text('${count(k)}', style: TextStyle(color: _cat == k ? kOnPrimary : kMuted)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ]);
+
     return LayoutBuilder(builder: (context, c) {
       _two = c.maxWidth >= 760;
+      final column = c.maxWidth >= 960;
       if (_two && !list.any((p) => p.id == _selected) && (_selected == null || s.byId(_selected!)?.archived != false)) {
         _selected = list.isEmpty ? null : list.first.id;
       }
@@ -203,15 +234,20 @@ class _StockTabState extends State<StockTab> {
             ],
           ]),
         ),
-        if (cats.isNotEmpty)
+        if (!column)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Pills(
-                labels: ['Все', ...cats],
-                selected: _cat.isEmpty ? 0 : cats.indexOf(_cat) + 1,
-                onTap: (i) => setState(() => _cat = i == 0 ? '' : cats[i - 1]),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  builder: (ctx) => catList((k) {
+                    Navigator.pop(ctx);
+                    setState(() => _cat = k);
+                  }),
+                ),
+                child: Text('Категория: ${catName(_cat)} ▾'),
               ),
             ),
           ),
@@ -234,6 +270,7 @@ class _StockTabState extends State<StockTab> {
       if (!_two) return left;
       final p = _selected == null ? null : s.byId(_selected!);
       return Row(children: [
+        if (column) SizedBox(width: 180, child: catList((k) => setState(() => _cat = k))),
         Expanded(child: left),
         Expanded(
           child: Padding(
@@ -785,7 +822,7 @@ class _PriceTabState extends State<PriceTab> {
   final _footer = TextEditingController();
   final Set<String> _excluded = <String>{};
 
-  static const marks = {'Яркий': '✨', 'Простой': '▪️', 'Строгий': '—', 'Неон': '💜', 'Рамки': '▤', 'Зимний': '❄️'};
+  static const marks = {'Яркий': '✨', 'Простой': '▪️', 'Строгий': '—', 'Неон': '💜', 'Рамки': '▤', 'Зимний': '❄️', 'Пошлый': '💋', 'Макс Корж': '🎤', 'Сломанный': '💔', 'Заигрывающий': '😏'};
 
   @override
   void dispose() {

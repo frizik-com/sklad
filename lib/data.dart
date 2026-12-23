@@ -228,6 +228,13 @@ class Store extends ChangeNotifier {
     return null;
   }
 
+  /// Перечитывает всё заново (после отката из журнала).
+  void reload() {
+    _all.clear();
+    _historyLoaded = false;
+    start();
+  }
+
   void start() {
     stop();
     _ps = sb.from('products').stream(primaryKey: ['id']).order('name').listen((rows) {
@@ -475,7 +482,10 @@ class Store extends ChangeNotifier {
 }
 
 /// Шаблоны прайса.
-const priceStyles = <String>['Яркий', 'Простой', 'Строгий', 'Неон', 'Рамки', 'Зимний'];
+const priceStyles = <String>['Яркий', 'Простой', 'Строгий', 'Неон', 'Рамки', 'Зимний', 'Пошлый', 'Макс Корж', 'Сломанный', 'Заигрывающий'];
+
+/// Зачёркивает буквы специальными знаками — работает и в мессенджерах.
+String broken(String t) => t.runes.map((r) => r == 32 ? ' ' : '${String.fromCharCode(r)}\u0336').join();
 
 /// Текст со списком товара в наличии, который отправляют покупателям.
 String buildPriceText(
@@ -497,6 +507,10 @@ String buildPriceText(
       'Неон' => ['💜 ${head.toUpperCase()} 💜', '⚡ в наличии ⚡'],
       'Зимний' => ['❄️ $head ❄️', '🎄 Новогодний прайс 🎄'],
       'Рамки' => [head],
+      'Пошлый' => ['🔥💋 $head 💋🔥', 'Горячее в наличии 😈'],
+      'Макс Корж' => ['🎤 ${head.toUpperCase()} 🏙️', 'свои на районе · $date'],
+      'Сломанный' => [broken(head.toUpperCase()), '▓▒░ $date ░▒▓'],
+      'Заигрывающий' => ['😏 $head 😏', 'Ну что, угостить себя? 💘'],
       _ => [head, 'Актуально на $date'],
     },
     '',
@@ -511,6 +525,10 @@ String buildPriceText(
         'Неон' => '🔥 $upper 🔥',
         'Зимний' => '🎁 $upper',
         'Рамки' => '┌ $upper',
+        'Пошлый' => '🍑 $upper',
+        'Макс Корж' => '▌$upper',
+        'Сломанный' => broken(upper),
+        'Заигрывающий' => '💘 $upper',
         _ => upper,
       });
     }
@@ -522,6 +540,10 @@ String buildPriceText(
         'Неон' => '➤ ',
         'Рамки' => i == list.length - 1 ? '└ ' : '├ ',
         'Зимний' => '✦ ',
+        'Пошлый' => '💋 ',
+        'Макс Корж' => '→ ',
+        'Сломанный' => '▚ ',
+        'Заигрывающий' => '😉 ',
         _ => '— ',
       };
       final bits = <String>[
@@ -546,7 +568,7 @@ String buildPriceText(
   }
   final tail = footer.trim().isNotEmpty
       ? footer.trim()
-      : switch (style) { 'Неон' => '📩 Пишите в ЛС', 'Зимний' => '⛄ С наступающим!', _ => '' };
+      : switch (style) { 'Неон' => '📩 Пишите в ЛС', 'Зимний' => '⛄ С наступающим!', 'Пошлый' => '😈 Пиши, не стесняйся', 'Макс Корж' => '✌️ Залетай', 'Сломанный' => '✖ пиши в лс ✖', 'Заигрывающий' => '💌 Напиши мне первым', _ => '' };
   lines.add(tail);
   return lines.join('\n').trim();
 }
