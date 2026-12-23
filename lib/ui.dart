@@ -6,6 +6,7 @@ import 'common.dart';
 import 'config.dart';
 import 'data.dart';
 import 'forms.dart';
+import 'picture.dart';
 import 'theme.dart';
 
 class PageTitle extends StatelessWidget {
@@ -791,6 +792,8 @@ class _SalesTabState extends State<SalesTab> {
         const SizedBox(width: 10),
         Expanded(child: xros),
       ]),
+      const SizedBox(height: 12),
+      const SalesPicture(),
       const SizedBox(height: 12),
       topPanel,
       const SizedBox(height: 12),
