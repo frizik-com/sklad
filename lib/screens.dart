@@ -248,16 +248,15 @@ class Dashboard extends StatelessWidget {
 
     // Давно не продавались: есть на складе, но 14 дней и дольше без продаж.
     final stale = <(Product, int)>[];
+    // один проход по истории: операции идут от новых к старым
+    final lastSale = <String, DateTime>{};
+    final firstMove = <String, DateTime>{};
+    for (final m in store.moves) {
+      if (m.kind == 'out') lastSale.putIfAbsent(m.productId, () => m.createdAt);
+      firstMove[m.productId] = m.createdAt; // в конце останется самая ранняя запись
+    }
     for (final p in store.active.where((p) => p.stock > 0)) {
-      DateTime? last;
-      for (final m in store.moves) {
-        if (m.productId != p.id) continue;
-        if (m.kind == 'out') {
-          last = m.createdAt;
-          break;
-        }
-        last = m.createdAt; // самая ранняя запись, если продаж не было
-      }
+      final last = lastSale[p.id] ?? firstMove[p.id];
       final age = last == null ? 0 : today.difference(DateUtils.dateOnly(last)).inDays;
       if (age >= 14) stale.add((p, age));
     }

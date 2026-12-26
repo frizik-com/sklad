@@ -62,28 +62,6 @@ class BarcodeView extends StatelessWidget {
   }
 }
 
-Widget stockPill(BuildContext context, Product p) {
-  if (p.stock <= 0) {
-    return _pill('Нет', Theme.of(context).colorScheme.error);
-  }
-  if (p.minStock > 0 && p.stock <= p.minStock) {
-    return _pill('Мало', Colors.orange.shade800);
-  }
-  return const SizedBox.shrink();
-}
-
-Widget _pill(String text, Color color) {
-  return Container(
-    margin: const EdgeInsets.only(left: 8),
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    decoration: BoxDecoration(
-      color: color.withOpacity(0.15),
-      borderRadius: BorderRadius.circular(99),
-    ),
-    child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12)),
-  );
-}
-
 String moveKindName(String kind) {
   switch (kind) {
     case 'in':

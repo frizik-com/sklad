@@ -212,11 +212,16 @@ class Store extends ChangeNotifier {
 
   List<Product> get active => products.where((p) => !p.archived).toList();
 
+  // указатель «id → товар», строится заново только когда список товаров сменился
+  List<Product>? _indexed;
+  Map<String, Product> _index = const {};
+
   Product? byId(String id) {
-    for (final p in products) {
-      if (p.id == id) return p;
+    if (!identical(_indexed, products)) {
+      _indexed = products;
+      _index = {for (final p in products) p.id: p};
     }
-    return null;
+    return _index[id];
   }
 
   Product? byCode(String code) {
