@@ -8,6 +8,7 @@ import 'extra.dart';
 import 'forms.dart';
 import 'money.dart';
 import 'sell.dart';
+import 'glass.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -89,9 +90,8 @@ class _HomePageState extends State<HomePage> {
         child: const Text('🛒 Продать', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       );
 
-  Widget sidebar() => Container(
+  Widget sidebar() => Glass(
         width: 200,
-        color: kCard,
         padding: const EdgeInsets.all(10),
         child: ListView(children: [
           const Padding(
@@ -130,10 +130,10 @@ class _HomePageState extends State<HomePage> {
   Widget bottomBar() {
     // Операции, деньги и прайс на телефоне открываются из «Ещё».
     final current = phone.contains(tab) ? tab : more;
-    return Container(
-      color: kCard,
-      child: SafeArea(
-        top: false,
+    return SafeArea(
+      top: false,
+      child: Glass(
+        margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Row(children: [
@@ -141,7 +141,7 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: Material(
                   color: current == i ? kPrimary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(20),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: () => select(i),
@@ -445,7 +445,7 @@ class _CalcPageState extends State<CalcPage> {
           borderRadius: BorderRadius.circular(26),
           border: Border.all(color: const Color(0x669D8AC7)),
           gradient: const LinearGradient(
-              begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1D1A28), Color(0xFF131219)]),
+              begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0x2BFFFFFF), Color(0x0DFFFFFF)]),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(expr.isEmpty ? ' ' : expr, textAlign: TextAlign.right, style: const TextStyle(fontSize: 19, color: kMuted)),

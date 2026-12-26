@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'data.dart';
+import 'glass.dart';
 
-const kBg = Color(0xFF0D0C11), kCard = Color(0xFF16151B), kField = Color(0xFF1E1C25);
-const kKey = Color(0xFF2B2540), kAccent = Color(0xFFB4A9D0), kLine = Color(0xFF322D42);
-const kPrimary = Color(0xFF53467A), kOnPrimary = Color(0xFFECEAF0), kOpText = Color(0xFFCFC2EE);
+const kBg = Color(0xFF0D0C11), kCard = Color(0x17FFFFFF), kField = Color(0x1AFFFFFF);
+// почти непрозрачный: окна и меню должны читаться поверх экрана
+const kSheet = Color(0xF2252238);
+const kKey = Color(0x40B7A2F0), kAccent = Color(0xFFB4A9D0), kLine = Color(0x2EFFFFFF);
+const kPrimary = Color(0xB37A63C2), kOnPrimary = Color(0xFFECEAF0), kOpText = Color(0xFFCFC2EE);
 const kGreen = Color(0xFFA9CCA0), kRed = Color(0xFFD6A0AE), kAmber = Color(0xFFBB9A68);
 const kBlue = Color(0xFF93B5D6), kMuted = Color(0xFF9B97A8), kTeal = Color(0xFF3C6E6A);
 
@@ -17,23 +20,29 @@ ThemeData buildTheme() {
     onPrimary: kOnPrimary,
     secondaryContainer: kKey,
     surface: kBg,
-    surfaceContainerLow: kCard,
-    surfaceContainer: kCard,
-    surfaceContainerHigh: kCard,
+    surfaceContainerLow: kSheet,
+    surfaceContainer: kSheet,
+    surfaceContainerHigh: kSheet,
     surfaceContainerHighest: kKey,
     error: kRed,
   );
-  final round = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+  final round = RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
   OutlineInputBorder border(Color c) =>
-      OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: c));
+      OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: c));
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: kBg,
-    appBarTheme: const AppBarTheme(backgroundColor: kBg, scrolledUnderElevation: 0),
+    scaffoldBackgroundColor: Colors.transparent,
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {for (final t in TargetPlatform.values) t: const GlassPageTransitions()},
+    ),
+    dialogTheme: DialogThemeData(backgroundColor: kSheet, shape: round.copyWith(side: kGlassEdge)),
+    popupMenuTheme: PopupMenuThemeData(color: kSheet, shape: round.copyWith(side: kGlassEdge)),
+    bottomSheetTheme: const BottomSheetThemeData(backgroundColor: kSheet),
+    appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, surfaceTintColor: Colors.transparent, scrolledUnderElevation: 0),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: kAccent)),
-    cardTheme: CardThemeData(color: kCard, elevation: 0, shape: round),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: round, minimumSize: const Size(64, 48))),
+    cardTheme: CardThemeData(color: kCard, elevation: 0, shape: round.copyWith(side: kGlassEdge)),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: const StadiumBorder(), side: kGlassEdge, minimumSize: const Size(64, 48))),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         shape: round,
@@ -44,7 +53,7 @@ ThemeData buildTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: kBg,
+      fillColor: kField,
       border: border(kLine),
       enabledBorder: border(kLine),
       focusedBorder: border(kAccent),
@@ -66,7 +75,7 @@ class Panel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         padding: padding,
-        decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(16)),
+        decoration: glassBox(),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (title != null) ...[
             Text(title!, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -125,7 +134,7 @@ class Line extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(color: kBg, borderRadius: BorderRadius.circular(12)),
+        decoration: glassBox(16),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

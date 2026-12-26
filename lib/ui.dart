@@ -7,6 +7,7 @@ import 'config.dart';
 import 'data.dart';
 import 'forms.dart';
 import 'picture.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 class PageTitle extends StatelessWidget {
@@ -140,7 +141,7 @@ class _StockTabState extends State<StockTab> {
         color: on ? kKey : kCard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: on ? kAccent : Colors.transparent, width: 1.5),
+          side: on ? const BorderSide(color: kAccent, width: 1.5) : kGlassEdge,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -280,7 +281,7 @@ class _StockTabState extends State<StockTab> {
             color: kCard,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(24),
-              side: const BorderSide(color: Color(0xFF6E5566)),
+              side: kGlassEdge,
             ),
             clipBehavior: Clip.antiAlias,
             child: p == null || p.archived
@@ -395,7 +396,7 @@ class _ProductDetailState extends State<ProductDetail> {
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(color: kBg, borderRadius: BorderRadius.circular(40)),
+              decoration: glassBox(40),
               child: Row(children: [
                 _round('−', kRed, _busy || p.stock < 1 ? null : () => _quick(-1)),
                 Expanded(
@@ -506,7 +507,7 @@ class _MovesTabState extends State<MovesTab> {
         color: kCard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: on ? kAccent : Colors.transparent, width: 1.5),
+          side: on ? const BorderSide(color: kAccent, width: 1.5) : kGlassEdge,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

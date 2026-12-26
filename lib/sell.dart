@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'config.dart';
 import 'data.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 /// Продажа нескольких позиций за один раз.
@@ -178,8 +179,7 @@ class _SellPageState extends State<SellPage> {
     final lines = [
       for (final p in items) Line('${p.name} × ${_cart[p.id]}', fmtMoney(_price(p) * _cart[p.id]!)),
     ];
-    return Container(
-      color: kCard,
+    return Glass(
       padding: const EdgeInsets.all(12),
       child: Column(mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (wide) const Text('Чек', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
