@@ -15,6 +15,8 @@ class SellPage extends StatefulWidget {
 class _SellPageState extends State<SellPage> {
   final Map<String, int> _cart = {};
   String _q = '';
+  String? _cat; // null: список категорий, пусто: товары без категории
+  final _qText = TextEditingController();
   final _discountText = TextEditingController();
   final _paidText = TextEditingController();
   bool _busy = false;
@@ -28,6 +30,7 @@ class _SellPageState extends State<SellPage> {
   void dispose() {
     _discountText.dispose();
     _paidText.dispose();
+    _qText.dispose();
     super.dispose();
   }
 
@@ -70,38 +73,86 @@ class _SellPageState extends State<SellPage> {
     }
   }
 
+  /// Открыть категорию (null возвращает к списку категорий).
+  void _openCat(String? cat) => setState(() {
+        _cat = cat;
+        _q = '';
+        _qText.clear();
+      });
+
+  String _catName(String c) => c.isEmpty ? 'Без категории' : c;
+
   Widget _list() {
+    final all = s.active;
+    final inStock = all.where((p) => p.stock >= 1).toList();
+    // все категории склада, даже если товар в них закончился
+    final cats = all.map((p) => p.category).where((c) => c.isNotEmpty).toSet().toList()..sort();
+    if (inStock.any((p) => p.category.isEmpty)) cats.add('');
+    final cat = cats.contains(_cat) ? _cat : null;
     final q = _q.toLowerCase();
-    final list = s.active.where((p) => p.stock >= 1 && (p.name.toLowerCase().contains(q) || p.barcodes.toString().contains(q))).toList();
+    // поиск из списка категорий идёт по всем товарам, внутри категории только по ней
+    final showCats = cat == null && q.isEmpty;
+    final list = inStock
+        .where((p) => cat == null || p.category == cat)
+        .where((p) => p.name.toLowerCase().contains(q) || p.barcodes.toString().contains(q))
+        .toList();
     return Column(children: [
       Padding(
         padding: const EdgeInsets.all(12),
         child: TextField(
+          controller: _qText,
           onChanged: (v) => setState(() => _q = v.trim()),
           decoration: const InputDecoration(hintText: 'Поиск товара'),
         ),
       ),
-      Expanded(
-        child: ListView(padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-          for (final p in list)
-            Card(
-              child: ListTile(
-                onTap: () => _change(p, 1),
-                title: Text(p.name),
-                subtitle: Text('${fmtMoney(p.price ?? 0)} · осталось ${fmtQty(p.stock)}'),
-                trailing: _cart[p.id] == null
-                    ? const Icon(Icons.add_circle_outline, color: kAccent)
-                    : Row(mainAxisSize: MainAxisSize.min, children: [
-                        IconButton(onPressed: () => _change(p, -1), icon: const Icon(Icons.remove_circle_outline)),
-                        Text('${_cart[p.id]}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                        IconButton(onPressed: () => _change(p, 1), icon: const Icon(Icons.add_circle_outline)),
-                      ]),
-              ),
+      if (cat != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _openCat(null),
+              icon: const Icon(Icons.arrow_back),
+              label: Text('Все категории · ${_catName(cat)}'),
             ),
+          ),
+        ),
+      Expanded(
+        // свой ключ у каждого списка, чтобы категория открывалась с начала
+        child: ListView(key: ValueKey('$showCats $cat'), padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+          if (showCats)
+            for (final c in cats)
+              Card(
+                child: ListTile(
+                  onTap: () => _openCat(c),
+                  title: Text(_catName(c)),
+                  subtitle: Text('товаров в наличии: ${inStock.where((p) => p.category == c).length}'),
+                  trailing: const Icon(Icons.chevron_right, color: kAccent),
+                ),
+              )
+          else
+            for (final p in list) _item(p),
+          if (showCats ? cats.isEmpty : list.isEmpty)
+            const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Нет товаров в наличии'))),
         ]),
       ),
     ]);
   }
+
+  Widget _item(Product p) => Card(
+        child: ListTile(
+          onTap: () => _change(p, 1),
+          title: Text(p.name),
+          subtitle: Text('${fmtMoney(p.price ?? 0)} · осталось ${fmtQty(p.stock)}'),
+          trailing: _cart[p.id] == null
+              ? const Icon(Icons.add_circle_outline, color: kAccent)
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(onPressed: () => _change(p, -1), icon: const Icon(Icons.remove_circle_outline)),
+                  Text('${_cart[p.id]}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  IconButton(onPressed: () => _change(p, 1), icon: const Icon(Icons.add_circle_outline)),
+                ]),
+        ),
+      );
 
   /// Поле для ручного ввода и быстрые кнопки рядом.
   Widget _field(TextEditingController c, String label, List<int> quick) => Row(children: [
@@ -152,7 +203,12 @@ class _SellPageState extends State<SellPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+        canPop: _cat == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _openCat(null);
+        },
+        child: Scaffold(
         appBar: AppBar(title: const Text('🛒 Новая продажа')),
         body: SafeArea(
           child: ListenableBuilder(
@@ -164,5 +220,6 @@ class _SellPageState extends State<SellPage> {
             ),
           ),
         ),
+      ),
       );
 }
