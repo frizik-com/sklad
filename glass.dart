@@ -31,44 +31,37 @@ class Glass extends StatelessWidget {
         width: width,
         margin: margin,
         decoration: glassBox(26),
-        clipBehavior: Clip.antiAlias,
         // чтобы нажатия на кнопках внутри подсвечивались
         child: Material(type: MaterialType.transparency, child: Padding(padding: padding, child: child)),
       );
 }
 
-/// Фон с мягкими цветными пятнами.
+/// Цветной фон. Один слой, чтобы не тормозило на телефоне.
 class GlassBackground extends StatelessWidget {
   const GlassBackground({super.key, required this.child});
   final Widget child;
 
-  static Widget _spot(Alignment center, Color color) => Positioned.fill(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(center: center, radius: 0.9, colors: [color, color.withAlpha(0)]),
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF33265F), Color(0xFF14121F), Color(0xFF17324A), Color(0xFF3A1D33)],
+            stops: [0, 0.4, 0.7, 1],
           ),
         ),
+        child: child,
       );
-
-  @override
-  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
-        const ColoredBox(color: Color(0xFF0F0D1A)),
-        _spot(const Alignment(-0.9, -0.9), const Color(0xAA5B3FB0)),
-        _spot(const Alignment(1.0, -0.3), const Color(0x881F6F9E)),
-        _spot(const Alignment(-0.2, 1.1), const Color(0x88963C74)),
-        child,
-      ]);
 }
 
 /// Каждый экран получает свой фон, поэтому при переходах экраны не просвечивают.
+/// Без анимации затухания: она заметно тормозит в браузере.
 class GlassPageTransitions extends PageTransitionsBuilder {
   const GlassPageTransitions();
 
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
           Animation<double> secondaryAnimation, Widget child) =>
-      FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-        child: GlassBackground(child: child),
-      );
+      GlassBackground(child: child);
 }
