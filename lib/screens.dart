@@ -8,6 +8,7 @@ import 'extra.dart';
 import 'forms.dart';
 import 'money.dart';
 import 'sell.dart';
+import 'skin.dart';
 import 'glass.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -85,7 +86,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         const SizedBox(height: 16),
-        for (final e in extra) ListTile(title: Text(e.$1, style: const TextStyle(color: kMuted)), onTap: e.$2),
+        for (final e in extra) ListTile(title: Text(e.$1, style: TextStyle(color: kMuted)), onTap: e.$2),
       ]);
 
   Widget sellButton() => FilledButton(
@@ -113,7 +114,7 @@ class _HomePageState extends State<HomePage> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('${nav[i].$1} ${nav[i].$2}', maxLines: 1, style: const TextStyle(color: Colors.white)),
+                child: Text('${nav[i].$1} ${nav[i].$2}', maxLines: 1, style: TextStyle(color: skin.text)),
               ),
             ),
           ),
@@ -121,7 +122,7 @@ class _HomePageState extends State<HomePage> {
             alignment: Alignment.centerLeft,
             child: PopupMenuButton<VoidCallback>(
               tooltip: 'Меню',
-              icon: const Icon(Icons.more_horiz, color: kMuted),
+              icon: Icon(Icons.more_horiz, color: kMuted),
               onSelected: (f) => f(),
               itemBuilder: (_) => [for (final e in extra) PopupMenuItem(value: e.$2, child: Text(e.$1))],
             ),
@@ -147,7 +148,7 @@ class _HomePageState extends State<HomePage> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: DefaultTextStyle.merge(
-                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                  style: TextStyle(color: skin.text, fontSize: 11, fontWeight: FontWeight.w600),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Text(i == more ? '☰' : nav[i].$1, style: const TextStyle(fontSize: 16)),
                     Text(i == more ? 'Ещё' : (i == 5 ? 'Счёт' : nav[i].$2), maxLines: 1),
@@ -169,7 +170,7 @@ class _HomePageState extends State<HomePage> {
       builder: (context, _) {
         final body = Column(children: [
           if (store.error != null)
-            Padding(padding: const EdgeInsets.all(8), child: Text('Нет связи с базой: ${store.error}', style: const TextStyle(color: kRed))),
+            Padding(padding: const EdgeInsets.all(8), child: Text('Нет связи с базой: ${store.error}', style: TextStyle(color: kRed))),
           Expanded(
             child: !store.ready
                 ? const Center(child: CircularProgressIndicator())
@@ -259,7 +260,7 @@ class Dashboard extends StatelessWidget {
     }
     stale.sort((a, b) => b.$2.compareTo(a.$2));
 
-    Widget empty(String s) => Text(s, style: const TextStyle(color: kMuted));
+    Widget empty(String s) => Text(s, style: TextStyle(color: kMuted));
     final chart = Panel(title: 'Выручка за 7 дней, $kCurrency', children: [Bars(values: week, labels: days, height: 160)]);
     final topPanel = Panel(title: 'Топ-3 товара за 30 дней', children: [
       for (var i = 0; i < best.length; i++) Line('${i + 1}. ${best[i].key}', '${fmtQty(best[i].value)} шт'),
@@ -406,13 +407,13 @@ class _CalcPageState extends State<CalcPage> {
   }
 
   Widget key(String label, VoidCallback onTap,
-          {Color color = kCard, Color text = const Color(0xFFD9D6E0), Color? line, double height = 56}) =>
+          {Color? color, Color? text, Color? line, double height = 56}) =>
       Padding(
         padding: const EdgeInsets.all(4),
         child: FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: color,
-            foregroundColor: text,
+            backgroundColor: color ?? kCard,
+            foregroundColor: text ?? skin.text,
             side: line == null ? null : BorderSide(color: line),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             minimumSize: Size(0, height),
@@ -442,13 +443,13 @@ class _CalcPageState extends State<CalcPage> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(expr.isEmpty ? ' ' : expr, textAlign: TextAlign.right, style: const TextStyle(fontSize: 19, color: kMuted)),
+          Text(expr.isEmpty ? ' ' : expr, textAlign: TextAlign.right, style: TextStyle(fontSize: 19, color: kMuted)),
           SizedBox(
             height: 96,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
-              child: Text('${showNum(value)} $kCurrency', style: const TextStyle(fontSize: 76, fontWeight: FontWeight.w800, color: kOnPrimary)),
+              child: Text('${showNum(value)} $kCurrency', style: TextStyle(fontSize: 76, fontWeight: FontWeight.w800, color: kOnPrimary)),
             ),
           ),
         ]),
@@ -468,7 +469,7 @@ class _CalcPageState extends State<CalcPage> {
   List<Widget> extras() => [
         row([
           for (final p in const [12, 13, 15, 20, 25])
-            key('$p', () => addPrice(p), color: Colors.transparent, text: kAccent, line: const Color(0x889D8AC7), height: 44),
+            key('$p', () => addPrice(p), color: Colors.transparent, text: kAccent, line: kAccent.withValues(alpha: 0.5), height: 44),
         ]),
         row([for (final d in const [5, 10]) key('Скидка −$d%', () => discount(d), color: kField, text: kAccent, height: 40)]),
       ];

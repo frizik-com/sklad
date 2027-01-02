@@ -113,7 +113,7 @@ class _MoneyPageState extends State<MoneyPage> {
       if (noCash)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Text('Касса не загрузилась: ${s.cashError} Выполните supabase/money.sql в Supabase.', style: const TextStyle(color: kRed)),
+          child: Text('Касса не загрузилась: ${s.cashError} Выполните supabase/money.sql в Supabase.', style: TextStyle(color: kRed)),
         ),
       Pills(labels: const ['Сегодня', '7 дней', 'Месяц', 'Всё время', 'Свой период'], selected: period, onTap: pick),
       const SizedBox(height: 12),
@@ -127,7 +127,7 @@ class _MoneyPageState extends State<MoneyPage> {
       Panel(children: [
         Row(children: [
           const Expanded(child: Text('Наличные в кассе')),
-          Text(noCash ? '—' : fmtMoney(s.cashTotal()), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: kAccent)),
+          Text(noCash ? '—' : fmtMoney(s.cashTotal()), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: kAccent)),
         ]),
       ]),
       const SizedBox(height: 12),
@@ -138,7 +138,7 @@ class _MoneyPageState extends State<MoneyPage> {
       ]),
       const SizedBox(height: 12),
       Panel(title: 'Движение денег', children: [
-        if (feed.isEmpty) const Text('За этот период записей нет', style: TextStyle(color: kMuted)),
+        if (feed.isEmpty) Text('За этот период записей нет', style: TextStyle(color: kMuted)),
         for (final e in feed.take(30)) Line(e.$2, money(e.$3), color: e.$3 < 0 ? kRed : kGreen, sub: '${dateStr(e.$1)}, ${hhmm(e.$1)}'),
       ]),
       const SizedBox(height: 12),

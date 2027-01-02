@@ -194,7 +194,7 @@ class _LogPageState extends State<LogPage> {
                       return Text('${'${r['who']}'.split('@').first} · ${dayLabel(t).toLowerCase()}, ${hhmm(t)}');
                     }),
                     trailing: r['undone'] == true
-                        ? const Text('отменено', style: TextStyle(color: kMuted))
+                        ? Text('отменено', style: TextStyle(color: kMuted))
                         : TextButton(onPressed: () => _undo(r), child: const Text('Откатить')),
                   ),
                 ),

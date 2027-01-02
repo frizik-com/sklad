@@ -9,12 +9,13 @@ import 'config.dart';
 import 'data.dart';
 import 'forms.dart';
 import 'glass.dart';
+import 'skin.dart';
 import 'screens.dart';
 import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await GlassAssets.load();
+  await GlassAssets.load(skin.wallpaper);
   await Supabase.initialize(url: kSupabaseUrl, anonKey: kSupabaseAnonKey);
   runApp(const SkladApp());
 }

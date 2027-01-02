@@ -128,7 +128,7 @@ class _SellPageState extends State<SellPage> {
                   onTap: () => _openCat(c),
                   title: Text(_catName(c)),
                   subtitle: Text('товаров в наличии: ${inStock.where((p) => p.category == c).length}'),
-                  trailing: const Icon(Icons.chevron_right, color: kAccent),
+                  trailing: Icon(Icons.chevron_right, color: kAccent),
                 ),
               )
           else
@@ -146,7 +146,7 @@ class _SellPageState extends State<SellPage> {
           title: Text(p.name),
           subtitle: Text('${fmtMoney(p.price ?? 0)} · осталось ${fmtQty(p.stock)}'),
           trailing: _cart[p.id] == null
-              ? const Icon(Icons.add_circle_outline, color: kAccent)
+              ? Icon(Icons.add_circle_outline, color: kAccent)
               : Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(onPressed: () => _change(p, -1), icon: const Icon(Icons.remove_circle_outline)),
                   Text('${_cart[p.id]}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),

@@ -674,7 +674,7 @@ class _ProductFormState extends State<ProductForm> {
   Widget _field(TextEditingController c, String label, {bool number = false, String? hint, Widget? suffix}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(color: kMuted, fontSize: 13)),
+          Text(label, style: TextStyle(color: kMuted, fontSize: 13)),
           const SizedBox(height: 4),
           TextField(
             controller: c,
@@ -729,14 +729,14 @@ class _ProductFormState extends State<ProductForm> {
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
         maintainState: true,
-        title: const Text('Дополнительно', style: TextStyle(color: kMuted, fontSize: 13)),
+        title: Text('Дополнительно', style: TextStyle(color: kMuted, fontSize: 13)),
         children: [
           _pair(_field(_unit, 'Единица'), _field(_min, 'Мало, если осталось', number: true)),
           _field(_note, 'Заметка'),
         ],
       ),
       if (_err != null)
-        Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_err!, style: const TextStyle(color: kRed))),
+        Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_err!, style: TextStyle(color: kRed))),
       if (isNew)
         _pair(OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')), save)
       else

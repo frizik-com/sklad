@@ -20,7 +20,7 @@ dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/bg.jpg
-    - assets/bg_soft.jpg
+    - assets/bg_dark.jpg
+    - assets/bg_dark_soft.jpg
   shaders:
     - shaders/glass.frag

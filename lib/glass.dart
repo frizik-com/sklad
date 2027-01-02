@@ -5,25 +5,17 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'skin.dart';
+
 /// «Жидкое стекло»: картинка на фоне и стёкла, которые преломляют её по краю.
 
-const kWallpaper = 'assets/bg.jpg';
-const kWallpaperSoft = 'assets/bg_soft.jpg';
-
-/// Светлая кромка простого (без преломления) стекла.
-const kGlassEdge = BorderSide(color: Color(0x2EFFFFFF));
-
-const kGlassShine = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0x26FFFFFF), Color(0x0DFFFFFF), Color(0x14FFFFFF)],
-);
+/// Кромка простого (без преломления) стекла.
+BorderSide get kGlassEdge => BorderSide(color: skin.edge);
 
 /// Простое полупрозрачное стекло: для мелких строк внутри большого стекла
 /// и как запасной вариант, если шейдер не загрузился.
 BoxDecoration glassBox([double radius = 22]) => BoxDecoration(
-      color: const Color(0x330F0C22),
-      gradient: kGlassShine,
+      color: skin.boxFill,
       borderRadius: BorderRadius.circular(radius),
       border: Border.fromBorderSide(kGlassEdge),
     );
@@ -32,24 +24,30 @@ class GlassAssets {
   static ui.FragmentProgram? program;
   static ui.Image? sharp;
   static ui.Image? soft;
+  static final _cache = <String, ui.Image>{};
 
   static bool get ready => program != null && sharp != null && soft != null;
 
-  /// Вызывается один раз при запуске.
-  static Future<void> load() async {
+  /// Загружает шейдер и фон темы.
+  static Future<void> load(String wallpaper) async {
     try {
-      sharp = await _image(kWallpaper);
-      soft = await _image(kWallpaperSoft);
-      program = await ui.FragmentProgram.fromAsset('shaders/glass.frag');
+      final a = await _image('$wallpaper.jpg');
+      final b = await _image('${wallpaper}_soft.jpg');
+      program ??= await ui.FragmentProgram.fromAsset('shaders/glass.frag');
+      sharp = a;
+      soft = b;
     } catch (e) {
+      sharp = soft = null;
       debugPrint('Стекло без преломления: $e');
     }
   }
 
   static Future<ui.Image> _image(String name) async {
+    final known = _cache[name];
+    if (known != null) return known;
     final data = await rootBundle.load(name);
     final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
-    return (await codec.getNextFrame()).image;
+    return _cache[name] = (await codec.getNextFrame()).image;
   }
 }
 
@@ -72,7 +70,7 @@ class LiquidBox extends StatefulWidget {
     this.frost = 0.8,
     this.zoom = 1,
     this.bright = 1,
-    this.tint = const Color(0x660F0C22),
+    this.tint,
     this.shadow = true,
     this.force = false,
   });
@@ -84,7 +82,8 @@ class LiquidBox extends StatefulWidget {
   final double frost;
   final double zoom;
   final double bright;
-  final Color tint;
+  /// Цвет стекла; если не задан, берётся из темы.
+  final Color? tint;
   final bool shadow;
 
   /// Преломлять, даже если лежит на другом стекле (капля на панели).
@@ -188,12 +187,13 @@ class _GlassPainter extends CustomPainter {
     final origin = state._where() ?? Offset.zero;
     state._painted = origin;
     final sharp = GlassAssets.sharp!;
+    final tint = w.tint ?? skin.glassTint;
 
     if (w.shadow) {
       canvas.drawRRect(
         RRect.fromRectAndRadius((Offset.zero & size).shift(const Offset(0, 5)), Radius.circular(w.radius)),
         Paint()
-          ..color = const Color(0x40000000)
+          ..color = skin.shadow
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
       );
     }
@@ -204,7 +204,7 @@ class _GlassPainter extends CustomPainter {
       screen.width, screen.height,
       sharp.width.toDouble(), sharp.height.toDouble(),
       w.radius, w.bezel, w.depth, w.frost,
-      w.tint.r, w.tint.g, w.tint.b, w.tint.a,
+      tint.r, tint.g, tint.b, tint.a,
       w.zoom, w.bright, dpr,
     ];
     final shader = state._shader!;
@@ -329,7 +329,7 @@ class _LiquidTabsState extends State<LiquidTabs> with SingleTickerProviderStateM
                   bottom: across ? side : null,
                   width: across ? along : null,
                   height: across ? null : along - 4,
-                  child: const IgnorePointer(
+                  child: IgnorePointer(
                     child: LiquidBox(
                       force: true,
                       radius: 40,
@@ -337,9 +337,9 @@ class _LiquidTabsState extends State<LiquidTabs> with SingleTickerProviderStateM
                       depth: 30,
                       frost: 0.1,
                       zoom: 1.15,
-                      bright: 1.2,
-                      tint: Color(0x737A63C2),
-                      child: SizedBox.expand(),
+                      bright: skin.dropBright,
+                      tint: skin.dropTint,
+                      child: const SizedBox.expand(),
                     ),
                   ),
                 );
@@ -382,9 +382,9 @@ class GlassBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-        decoration: const BoxDecoration(
-          color: Color(0xFF14121F),
-          image: DecorationImage(image: AssetImage(kWallpaper), fit: BoxFit.cover),
+        decoration: BoxDecoration(
+          color: skin.bg,
+          image: DecorationImage(image: AssetImage('${skin.wallpaper}.jpg'), fit: BoxFit.cover),
         ),
         child: child,
       );

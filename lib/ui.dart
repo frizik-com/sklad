@@ -7,6 +7,7 @@ import 'config.dart';
 import 'data.dart';
 import 'forms.dart';
 import 'picture.dart';
+import 'skin.dart';
 import 'glass.dart';
 import 'theme.dart';
 
@@ -145,7 +146,7 @@ class _StockTabState extends State<StockTab> {
         color: on ? kKey : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: on ? const BorderSide(color: kAccent, width: 1.5) : BorderSide.none,
+          side: on ? BorderSide(color: kAccent, width: 1.5) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -158,7 +159,7 @@ class _StockTabState extends State<StockTab> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  if (meta.isNotEmpty) Text(meta, style: const TextStyle(fontSize: 12, color: kMuted)),
+                  if (meta.isNotEmpty) Text(meta, style: TextStyle(fontSize: 12, color: kMuted)),
                 ]),
               ),
               const SizedBox(width: 8),
@@ -201,7 +202,7 @@ class _StockTabState extends State<StockTab> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                     child: Row(children: [
-                      Expanded(child: Text(catName(k), style: TextStyle(color: k == kGone && _cat != k ? kRed : Colors.white))),
+                      Expanded(child: Text(catName(k), style: TextStyle(color: _cat == k ? kOnPrimary : (k == kGone ? kRed : skin.text)))),
                       Text('${count(k)}', style: TextStyle(color: _cat == k ? kOnPrimary : kMuted)),
                     ]),
                   ),
@@ -228,7 +229,7 @@ class _StockTabState extends State<StockTab> {
                 textInputAction: TextInputAction.search,
                 onChanged: (_) => setState(() {}),
                 onSubmitted: _submit,
-                decoration: const InputDecoration(hintText: 'Поиск товара', fillColor: kField),
+                decoration: InputDecoration(hintText: 'Поиск товара', fillColor: kField),
               ),
             ),
             if (canScan) ...[
@@ -395,7 +396,7 @@ class _ProductDetailState extends State<ProductDetail> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(p.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
             Text([p.category, if (p.price != null) fmtMoney(p.price!)].where((t) => t.isNotEmpty).join(' · '),
-                style: const TextStyle(color: kMuted)),
+                style: TextStyle(color: kMuted)),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(5),
@@ -405,7 +406,7 @@ class _ProductDetailState extends State<ProductDetail> {
                 Expanded(
                   child: Column(children: [
                     Text(fmtQty(p.stock), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
-                    Text('${p.unit} на складе', style: const TextStyle(fontSize: 11, color: kMuted)),
+                    Text('${p.unit} на складе', style: TextStyle(fontSize: 11, color: kMuted)),
                   ]),
                 ),
                 _round('+', kGreen, _busy ? null : () => _quick(1)),
@@ -426,7 +427,7 @@ class _ProductDetailState extends State<ProductDetail> {
       const SizedBox(height: 16),
       const Text('История товара', style: TextStyle(fontWeight: FontWeight.w700)),
       const SizedBox(height: 8),
-      if (hist.isEmpty) const Text('Операций пока нет.', style: TextStyle(color: kMuted)),
+      if (hist.isEmpty) Text('Операций пока нет.', style: TextStyle(color: kMuted)),
       for (final m in hist)
         Line('${kindTitle(m.kind)} · ${dayLabel(m.createdAt).toLowerCase()}, ${hhmm(m.createdAt)}', signed(m, p.unit), color: kindColor(m.kind)),
     ]);
@@ -514,7 +515,7 @@ class _MovesTabState extends State<MovesTab> {
         color: on ? kKey : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: on ? const BorderSide(color: kAccent, width: 1.5) : BorderSide.none,
+          side: on ? BorderSide(color: kAccent, width: 1.5) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -532,7 +533,7 @@ class _MovesTabState extends State<MovesTab> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_name(m)),
-                  Text('${kindTitle(m.kind)} · ${hhmm(m.createdAt)}', style: const TextStyle(fontSize: 12, color: kMuted)),
+                  Text('${kindTitle(m.kind)} · ${hhmm(m.createdAt)}', style: TextStyle(fontSize: 12, color: kMuted)),
                 ]),
               ),
               Text(signed(m, _unit(m)), style: TextStyle(fontWeight: FontWeight.w700, color: color)),
@@ -562,9 +563,9 @@ class _MovesTabState extends State<MovesTab> {
     }
     Widget kv(String k, String v) => Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF2E2A3A)))),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: skin.line))),
           child: Row(children: [
-            Text(k, style: const TextStyle(color: kMuted)),
+            Text(k, style: TextStyle(color: kMuted)),
             const SizedBox(width: 8),
             Expanded(child: Text(v, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700))),
           ]),
@@ -633,7 +634,7 @@ class _MovesTabState extends State<MovesTab> {
       final search = TextField(
         controller: _q,
         onChanged: (_) => setState(() {}),
-        decoration: const InputDecoration(hintText: 'Поиск по товару', fillColor: kField),
+        decoration: InputDecoration(hintText: 'Поиск по товару', fillColor: kField),
       );
       final filters = <Widget>[
         OutlinedButton(
@@ -738,8 +739,8 @@ class _SalesTabState extends State<SalesTab> {
     }
     final cats = byCat.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value));
     final top = byProduct.values.toList()..sort((a, b) => b.$2.compareTo(a.$2));
-    const colors = [kAccent, kAmber, kTeal, kRed, kBlue, kGreen];
-    const empty = Text('За этот период продаж нет', style: TextStyle(color: kMuted));
+    final colors = [kAccent, kAmber, kTeal, kRed, kBlue, kGreen];
+    final empty = Text('За этот период продаж нет', style: TextStyle(color: kMuted));
 
     final donut = Panel(title: 'Продажи по категориям', children: [
       if (cats.isEmpty)
@@ -773,9 +774,9 @@ class _SalesTabState extends State<SalesTab> {
         Wrap(spacing: 20, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
           SizedBox(width: 120, height: 120, child: CustomPaint(painter: _Donut([(x4, kAccent), (x6, kAmber)]))),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('● XROS 0.4 — ${fmtQty(x4)} шт', style: const TextStyle(color: kAccent)),
+            Text('● XROS 0.4 — ${fmtQty(x4)} шт', style: TextStyle(color: kAccent)),
             const SizedBox(height: 6),
-            Text('● XROS 0.6 — ${fmtQty(x6)} шт', style: const TextStyle(color: kAmber)),
+            Text('● XROS 0.6 — ${fmtQty(x6)} шт', style: TextStyle(color: kAmber)),
           ]),
         ]),
     ]);
@@ -789,10 +790,10 @@ class _SalesTabState extends State<SalesTab> {
       Pills(labels: const ['Сегодня', '7 дней', '30 дней', 'Всё'], selected: _period, onTap: (i) => setState(() => _period = i)),
       const SizedBox(height: 12),
       Grid(wide: 4, children: [
-        stat('Выручка', revenue, s.revenue(prev), Colors.white),
+        stat('Выручка', revenue, s.revenue(prev), skin.text),
         stat('Чистая прибыль', profit, s.grossProfit(prev), kGreen),
-        stat('Средний чек', avg, prevAvg, Colors.white),
-        StatCard('Продано штук', fmtQty(sales.fold(0.0, (a, m) => a + m.qty)), color: Colors.white, note: ' ', noteColor: kGreen),
+        stat('Средний чек', avg, prevAvg, skin.text),
+        StatCard('Продано штук', fmtQty(sales.fold(0.0, (a, m) => a + m.qty)), color: skin.text, note: ' ', noteColor: kGreen),
       ]),
       const SizedBox(height: 12),
       // две диаграммы всегда рядом, даже на телефоне
@@ -887,12 +888,12 @@ class _PriceTabState extends State<PriceTab> {
         );
 
     final settings = <Widget>[
-      TextField(controller: _title, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Заголовок', fillColor: kField)),
+      TextField(controller: _title, onChanged: (_) => setState(() {}), decoration: InputDecoration(hintText: 'Заголовок', fillColor: kField)),
       const SizedBox(height: 8),
       toggle('Показывать цены', _prices, (v) => _prices = v),
       toggle('Показывать количество', _qty, (v) => _qty = v),
       toggle('По категориям', _group, (v) => _group = v),
-      TextField(controller: _footer, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Приписка внизу', fillColor: kField)),
+      TextField(controller: _footer, onChanged: (_) => setState(() {}), decoration: InputDecoration(hintText: 'Приписка внизу', fillColor: kField)),
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
         title: Text('Товары в списке: $n из ${inStock.length}'),

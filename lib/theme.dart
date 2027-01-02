@@ -5,17 +5,29 @@ import 'package:share_plus/share_plus.dart';
 
 import 'data.dart';
 import 'glass.dart';
+import 'skin.dart';
 
-const kBg = Color(0xFF0D0C11), kCard = Color(0x17FFFFFF), kField = Color(0x1AFFFFFF);
-// почти непрозрачный: окна и меню должны читаться поверх экрана
-const kSheet = Color(0xF2252238);
-const kKey = Color(0x40B7A2F0), kAccent = Color(0xFFB4A9D0), kLine = Color(0x2EFFFFFF);
-const kPrimary = Color(0xB37A63C2), kOnPrimary = Color(0xFFECEAF0), kOpText = Color(0xFFCFC2EE);
-const kGreen = Color(0xFFA9CCA0), kRed = Color(0xFFD6A0AE), kAmber = Color(0xFFBB9A68);
-const kBlue = Color(0xFF93B5D6), kMuted = Color(0xFFBCB8CC), kTeal = Color(0xFF3C6E6A);
+// цвета берутся из выбранной темы
+Color get kBg => skin.bg;
+Color get kCard => skin.card;
+Color get kField => skin.field;
+Color get kSheet => skin.sheet;
+Color get kKey => skin.key;
+Color get kAccent => skin.accent;
+Color get kLine => skin.line;
+Color get kPrimary => skin.primary;
+Color get kOnPrimary => skin.onPrimary;
+Color get kOpText => skin.opText;
+Color get kGreen => skin.green;
+Color get kRed => skin.red;
+Color get kAmber => skin.amber;
+Color get kBlue => skin.blue;
+Color get kMuted => skin.muted;
+const kTeal = Color(0xFF3C6E6A);
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: kAccent, brightness: Brightness.dark).copyWith(
+  final scheme = ColorScheme.fromSeed(seedColor: kAccent, brightness: skin.brightness).copyWith(
+    onSurface: skin.text,
     primary: kPrimary,
     onPrimary: kOnPrimary,
     secondaryContainer: kKey,
@@ -38,7 +50,7 @@ ThemeData buildTheme() {
     ),
     dialogTheme: DialogThemeData(backgroundColor: kSheet, shape: round.copyWith(side: kGlassEdge)),
     popupMenuTheme: PopupMenuThemeData(color: kSheet, shape: round.copyWith(side: kGlassEdge)),
-    bottomSheetTheme: const BottomSheetThemeData(backgroundColor: kSheet),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: kSheet),
     appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, surfaceTintColor: Colors.transparent, scrolledUnderElevation: 0),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: kAccent)),
     cardTheme: CardThemeData(color: kCard, elevation: 0, shape: round.copyWith(side: kGlassEdge)),
@@ -47,8 +59,8 @@ ThemeData buildTheme() {
       style: OutlinedButton.styleFrom(
         shape: round,
         minimumSize: const Size(64, 48),
-        foregroundColor: Colors.white,
-        side: const BorderSide(color: kLine),
+        foregroundColor: skin.text,
+        side: BorderSide(color: kLine),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -57,7 +69,7 @@ ThemeData buildTheme() {
       border: border(kLine),
       enabledBorder: border(kLine),
       focusedBorder: border(kAccent),
-      floatingLabelStyle: const TextStyle(color: kAccent),
+      floatingLabelStyle: TextStyle(color: kAccent),
     ),
     chipTheme: ChipThemeData(shape: round, selectedColor: kKey),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
@@ -91,21 +103,21 @@ class Panel extends StatelessWidget {
 
 /// Крупная цифра с подписью.
 class StatCard extends StatelessWidget {
-  const StatCard(this.label, this.value, {super.key, this.color = Colors.white, this.note, this.noteColor = kMuted});
+  const StatCard(this.label, this.value, {super.key, this.color, this.note, this.noteColor});
   final String label;
   final String value;
-  final Color color;
+  final Color? color;
   final String? note;
-  final Color noteColor;
+  final Color? noteColor;
 
   @override
   Widget build(BuildContext context) => Panel(children: [
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kMuted)),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: kMuted)),
         FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(value, style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: color)),
+          child: Text(value, style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: color ?? skin.text)),
         ),
-        if (note != null) Text(note!, style: TextStyle(fontSize: 12, color: noteColor)),
+        if (note != null) Text(note!, style: TextStyle(fontSize: 12, color: noteColor ?? kMuted)),
       ]);
 }
 
@@ -142,7 +154,7 @@ class Line extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(left),
-              if (sub != null) Text(sub!, style: const TextStyle(fontSize: 12, color: kMuted)),
+              if (sub != null) Text(sub!, style: TextStyle(fontSize: 12, color: kMuted)),
             ]),
           ),
           const SizedBox(width: 8),
@@ -177,7 +189,7 @@ Widget pill(String label, bool on, VoidCallback onTap) => OutlinedButton(
         minimumSize: const Size(0, 42),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         backgroundColor: on ? kPrimary : Colors.transparent,
-        foregroundColor: Colors.white,
+        foregroundColor: on ? kOnPrimary : skin.text,
         side: BorderSide(color: on ? kPrimary : kLine),
       ),
       child: Text(label),
@@ -203,17 +215,17 @@ class Bars extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                if (showValues) FittedBox(child: Text(fmtQty(values[i].roundToDouble()), style: const TextStyle(fontSize: 11, color: kMuted))),
+                if (showValues) FittedBox(child: Text(fmtQty(values[i].roundToDouble()), style: TextStyle(fontSize: 11, color: kMuted))),
                 const SizedBox(height: 3),
                 Container(
                   height: top <= 0 ? 3 : (height - 46) * values[i] / top + 3,
                   decoration: BoxDecoration(
-                    color: !highlightLast || i == values.length - 1 ? kAccent : const Color(0xFF5C5377),
+                    color: !highlightLast || i == values.length - 1 ? kAccent : skin.barsPale,
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(labels[i], style: const TextStyle(fontSize: 11, color: kMuted)),
+                Text(labels[i], style: TextStyle(fontSize: 11, color: kMuted)),
               ]),
             ),
           ),
