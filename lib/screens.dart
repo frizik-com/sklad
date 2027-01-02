@@ -398,8 +398,8 @@ class _CalcPageState extends State<CalcPage> {
   void discount(int d) {
     if (value <= 0) return;
     setState(() {
-      final result = showNum(value * (100 - d) / 100);
-      _remember('${showNum(value)} −$d% = $result');
+      final result = showNum(value > d ? value - d : 0);
+      _remember('${showNum(value)} − скидка $d = $result');
       expr = result;
       done = true;
       paid = null;
@@ -471,7 +471,7 @@ class _CalcPageState extends State<CalcPage> {
           for (final p in const [12, 13, 15, 20, 25])
             key('$p', () => addPrice(p), color: Colors.transparent, text: kAccent, line: kAccent.withValues(alpha: 0.5), height: 44),
         ]),
-        row([for (final d in const [5, 10]) key('Скидка −$d%', () => discount(d), color: kField, text: kAccent, height: 40)]),
+        row([for (final d in const [5, 10]) key('Скидка −$d $kCurrency', () => discount(d), color: kField, text: kAccent, height: 40)]),
       ];
 
   List<Widget> payment() => [

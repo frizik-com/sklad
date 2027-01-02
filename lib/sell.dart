@@ -24,7 +24,8 @@ class _SellPageState extends State<SellPage> {
 
   Store get s => widget.store;
 
-  double get _discount => (parseNum(_discountText.text) ?? 0).clamp(0, 100).toDouble();
+  /// Скидка суммой на весь чек.
+  double get _discount => parseNum(_discountText.text) ?? 0;
   double? get _paid => parseNum(_paidText.text);
 
   @override
@@ -35,7 +36,42 @@ class _SellPageState extends State<SellPage> {
     super.dispose();
   }
 
-  double _price(Product p) => ((p.price ?? 0) * (100 - _discount)).roundToDouble() / 100;
+  /// Сумма каждой позиции в копейках после скидки. Скидка делится
+  /// пропорционально стоимости, итог сходится до копейки.
+  Map<String, int> _lineSums(List<Product> items) {
+    int gross(Product p) => ((p.price ?? 0) * 100).round() * _cart[p.id]!;
+    final all = items.fold(0, (sum, p) => sum + gross(p));
+    final net = all - (_discount * 100).round().clamp(0, all);
+    final res = <String, int>{};
+    var seen = 0, given = 0;
+    for (final p in items) {
+      seen += gross(p);
+      final upTo = all == 0 ? 0 : (net * seen / all).round();
+      res[p.id] = upTo - given;
+      given = upTo;
+    }
+    return res;
+  }
+
+  /// Записи о продаже одной позиции. Если сумма не делится на количество
+  /// поровну, часть штук записывается на копейку дороже.
+  List<Map<String, Object>> _moves(Product p, int sum) {
+    final qty = _cart[p.id]!;
+    final unit = sum ~/ qty, extra = sum % qty;
+    return [
+      for (final (n, kop) in [(qty - extra, unit), (extra, unit + 1)])
+        if (n > 0)
+          {
+            'product_id': p.id,
+            'product_name': p.name,
+            'kind': 'out',
+            'qty': n,
+            'delta': -n,
+            'price': kop / 100,
+            'note': '',
+          },
+    ];
+  }
 
   void _change(Product p, int d) => setState(() {
         final n = (_cart[p.id] ?? 0) + d;
@@ -54,17 +90,9 @@ class _SellPageState extends State<SellPage> {
     final nav = Navigator.of(context);
     try {
       // одним запросом: запишется либо всё, либо ничего
+      final sums = _lineSums(items);
       await sb.from('moves').insert([
-        for (final p in items)
-          {
-            'product_id': p.id,
-            'product_name': p.name,
-            'kind': 'out',
-            'qty': _cart[p.id],
-            'delta': -_cart[p.id]!,
-            'price': _price(p),
-            'note': '',
-          },
+        for (final p in items) ..._moves(p, sums[p.id]!),
       ]);
       m.showSnackBar(const SnackBar(content: Text('Продажа записана')));
       nav.pop();
@@ -144,7 +172,8 @@ class _SellPageState extends State<SellPage> {
         child: ListTile(
           onTap: () => _change(p, 1),
           title: Text(p.name),
-          subtitle: Text('${fmtMoney(p.price ?? 0)} · осталось ${fmtQty(p.stock)}'),
+          // при поиске показываем, из какой категории товар
+          subtitle: Text('${_q.isEmpty ? '' : '${_catName(p.category)} · '}${fmtMoney(p.price ?? 0)} · осталось ${fmtQty(p.stock)}'),
           trailing: _cart[p.id] == null
               ? Icon(Icons.add_circle_outline, color: kAccent)
               : Row(mainAxisSize: MainAxisSize.min, children: [
@@ -175,9 +204,10 @@ class _SellPageState extends State<SellPage> {
 
   Widget _check(bool wide) {
     final items = s.active.where((p) => _cart.containsKey(p.id)).toList();
-    final total = items.fold(0.0, (sum, p) => sum + _price(p) * _cart[p.id]!);
+    final sums = _lineSums(items);
+    final total = sums.values.fold(0, (a, b) => a + b) / 100;
     final lines = [
-      for (final p in items) Line('${p.name} × ${_cart[p.id]}', fmtMoney(_price(p) * _cart[p.id]!)),
+      for (final p in items) Line('${p.name} × ${_cart[p.id]}', fmtMoney(sums[p.id]! / 100)),
     ];
     return Glass(
       padding: const EdgeInsets.all(12),
@@ -186,7 +216,7 @@ class _SellPageState extends State<SellPage> {
         if (wide) Expanded(child: ListView(children: lines)),
         if (!wide) ConstrainedBox(constraints: const BoxConstraints(maxHeight: 130), child: ListView(shrinkWrap: true, children: lines)),
         const SizedBox(height: 6),
-        _field(_discountText, 'Скидка, %', const [0, 5, 10]),
+        _field(_discountText, 'Скидка, $kCurrency', const [0, 5, 10]),
         const SizedBox(height: 8),
         _field(_paidText, 'Покупатель дал, $kCurrency', const [20, 50, 100]),
         const SizedBox(height: 6),
