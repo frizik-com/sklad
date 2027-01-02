@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'common.dart';
 import 'config.dart';
 import 'data.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 // ---------------------------------------------------------------- вход
@@ -58,6 +59,9 @@ class _LoginPageState extends State<LoginPage> {
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 380),
+              child: Glass(
+                margin: EdgeInsets.zero,
+                padding: const EdgeInsets.all(22),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -97,6 +101,7 @@ class _LoginPageState extends State<LoginPage> {
                     textAlign: TextAlign.center,
                   ),
                 ],
+              ),
               ),
             ),
           ),

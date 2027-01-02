@@ -74,10 +74,14 @@ class _HomePageState extends State<HomePage> {
   Widget morePage() => ListView(padding: const EdgeInsets.all(12), children: [
         const PageTitle('☰ Ещё'),
         for (final i in const [2, 4, 6])
-          Card(
-            child: ListTile(
-              title: Text('${nav[i].$1} ${nav[i].$2}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-              onTap: () => select(i),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: LiquidBox(
+              radius: 20,
+              child: ListTile(
+                title: Text('${nav[i].$1} ${nav[i].$2}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                onTap: () => select(i),
+              ),
             ),
           ),
         const SizedBox(height: 16),
@@ -99,22 +103,20 @@ class _HomePageState extends State<HomePage> {
             child: Text('⚡ $kShopName', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           ),
           Padding(padding: const EdgeInsets.only(bottom: 12), child: sellButton()),
-          for (var i = 0; i < nav.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Material(
-                color: tab == i ? kPrimary : Colors.transparent,
-                shape: const StadiumBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => select(i),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    child: Text('${nav[i].$1} ${nav[i].$2}', style: const TextStyle(color: Colors.white)),
-                  ),
-                ),
+          LiquidTabs(
+            axis: Axis.vertical,
+            extent: 50,
+            count: nav.length,
+            selected: tab < nav.length ? tab : -1,
+            onSelect: select,
+            itemBuilder: (i) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('${nav[i].$1} ${nav[i].$2}', maxLines: 1, style: const TextStyle(color: Colors.white)),
               ),
             ),
+          ),
           Align(
             alignment: Alignment.centerLeft,
             child: PopupMenuButton<VoidCallback>(
@@ -134,31 +136,26 @@ class _HomePageState extends State<HomePage> {
       top: false,
       child: Glass(
         margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Row(children: [
-            for (final i in phone)
-              Expanded(
-                child: Material(
-                  color: current == i ? kPrimary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(20),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => select(i),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: DefaultTextStyle.merge(
-                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Text(i == more ? '☰' : nav[i].$1, style: const TextStyle(fontSize: 16)),
-                          Text(i == more ? 'Ещё' : (i == 5 ? 'Счёт' : nav[i].$2), maxLines: 1),
-                        ]),
-                      ),
-                    ),
-                  ),
+        padding: const EdgeInsets.all(6),
+        child: LiquidTabs(
+          count: phone.length,
+          selected: phone.indexOf(current),
+          onSelect: (k) => select(phone[k]),
+          itemBuilder: (k) {
+            final i = phone[k];
+            return Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: DefaultTextStyle.merge(
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(i == more ? '☰' : nav[i].$1, style: const TextStyle(fontSize: 16)),
+                    Text(i == more ? 'Ещё' : (i == 5 ? 'Счёт' : nav[i].$2), maxLines: 1),
+                  ]),
                 ),
               ),
-          ]),
+            );
+          },
         ),
       ),
     );
@@ -437,16 +434,14 @@ class _CalcPageState extends State<CalcPage> {
     ['00', '0', '.', '='],
   ];
 
-  Widget display() => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: const Color(0x669D8AC7)),
-          gradient: const LinearGradient(
-              begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0x2BFFFFFF), Color(0x0DFFFFFF)]),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget display() => LiquidBox(
+        radius: 30,
+        bezel: 30,
+        depth: 36,
+        frost: 0.5,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(expr.isEmpty ? ' ' : expr, textAlign: TextAlign.right, style: const TextStyle(fontSize: 19, color: kMuted)),
           SizedBox(
             height: 96,
@@ -457,6 +452,7 @@ class _CalcPageState extends State<CalcPage> {
             ),
           ),
         ]),
+        ),
       );
 
   Widget keypad() => Column(children: [
@@ -499,7 +495,11 @@ class _CalcPageState extends State<CalcPage> {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
-      final main = [display(), const SizedBox(height: 6), ...extras(), keypad()];
+      final main = <Widget>[
+        display(),
+        const SizedBox(height: 10),
+        LiquidBox(child: Padding(padding: const EdgeInsets.all(6), child: Column(children: [...extras(), keypad()]))),
+      ];
       if (c.maxWidth < 700) {
         return ListView(padding: const EdgeInsets.all(10), children: [const PageTitle('🧮 Калькулятор'), ...main, ...payment()]);
       }

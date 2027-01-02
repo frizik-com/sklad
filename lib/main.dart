@@ -8,11 +8,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config.dart';
 import 'data.dart';
 import 'forms.dart';
+import 'glass.dart';
 import 'screens.dart';
 import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await GlassAssets.load();
   await Supabase.initialize(url: kSupabaseUrl, anonKey: kSupabaseAnonKey);
   runApp(const SkladApp());
 }

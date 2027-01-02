@@ -137,11 +137,15 @@ class _StockTabState extends State<StockTab> {
     final meta = [if (p.category.isNotEmpty) p.category, if (p.price != null) fmtMoney(p.price!)].join(' · ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: on ? kKey : kCard,
+      child: LiquidBox(
+        radius: 18,
+        bezel: 16,
+        depth: 20,
+        child: Material(
+        color: on ? kKey : Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: on ? const BorderSide(color: kAccent, width: 1.5) : kGlassEdge,
+          borderRadius: BorderRadius.circular(18),
+          side: on ? const BorderSide(color: kAccent, width: 1.5) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -161,6 +165,7 @@ class _StockTabState extends State<StockTab> {
               Text('${fmtQty(p.stock)} ${p.unit}', style: TextStyle(fontWeight: FontWeight.w700, color: stockColor(p))),
             ]),
           ),
+        ),
         ),
       ),
     );
@@ -277,17 +282,15 @@ class _StockTabState extends State<StockTab> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(0, 8, 12, 12),
-            child: Material(
-            color: kCard,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-              side: kGlassEdge,
+            child: LiquidBox(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: p == null || p.archived
+                    ? const Center(child: Text('Выберите товар'))
+                    : ProductDetail(key: ValueKey(p.id), store: s, product: p),
+              ),
             ),
-            clipBehavior: Clip.antiAlias,
-            child: p == null || p.archived
-                ? const Center(child: Text('Выберите товар'))
-                : ProductDetail(key: ValueKey(p.id), store: s, product: p),
-          )),
+          ),
         ),
       ]);
     });
@@ -503,11 +506,15 @@ class _MovesTabState extends State<MovesTab> {
     final color = kindColor(m.kind);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: kCard,
+      child: LiquidBox(
+        radius: 16,
+        bezel: 16,
+        depth: 20,
+        child: Material(
+        color: on ? kKey : Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: on ? const BorderSide(color: kAccent, width: 1.5) : kGlassEdge,
+          borderRadius: BorderRadius.circular(16),
+          side: on ? const BorderSide(color: kAccent, width: 1.5) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -535,6 +542,7 @@ class _MovesTabState extends State<MovesTab> {
               ],
             ]),
           ),
+        ),
         ),
       ),
     );

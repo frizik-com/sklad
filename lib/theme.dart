@@ -12,7 +12,7 @@ const kSheet = Color(0xF2252238);
 const kKey = Color(0x40B7A2F0), kAccent = Color(0xFFB4A9D0), kLine = Color(0x2EFFFFFF);
 const kPrimary = Color(0xB37A63C2), kOnPrimary = Color(0xFFECEAF0), kOpText = Color(0xFFCFC2EE);
 const kGreen = Color(0xFFA9CCA0), kRed = Color(0xFFD6A0AE), kAmber = Color(0xFFBB9A68);
-const kBlue = Color(0xFF93B5D6), kMuted = Color(0xFF9B97A8), kTeal = Color(0xFF3C6E6A);
+const kBlue = Color(0xFF93B5D6), kMuted = Color(0xFFBCB8CC), kTeal = Color(0xFF3C6E6A);
 
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: kAccent, brightness: Brightness.dark).copyWith(
@@ -72,17 +72,20 @@ class Panel extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => SizedBox(
         width: double.infinity,
-        padding: padding,
-        decoration: glassBox(),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (title != null) ...[
-            Text(title!, style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 10),
-          ],
-          ...children,
-        ]),
+        child: LiquidBox(
+          child: Padding(
+            padding: padding,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (title != null) ...[
+                Text(title!, style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+              ],
+              ...children,
+            ]),
+          ),
+        ),
       );
 }
 
