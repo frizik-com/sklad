@@ -58,6 +58,7 @@ class _SellPageState extends State<SellPage> {
   List<Map<String, Object>> _moves(Product p, int sum) {
     final qty = _cart[p.id]!;
     final unit = sum ~/ qty, extra = sum % qty;
+    final full = ((p.price ?? 0) * 100).round();
     return [
       for (final (n, kop) in [(qty - extra, unit), (extra, unit + 1)])
         if (n > 0)
@@ -68,7 +69,9 @@ class _SellPageState extends State<SellPage> {
             'qty': n,
             'delta': -n,
             'price': kop / 100,
-            'note': '',
+            // скидку храним в комментарии, чтобы показать в «Итоге дня»
+            'note': full * n > kop * n ? 'Скидка ${((full - kop) * n / 100).toStringAsFixed(2)} $kCurrency' : '',
+            'created_by': s.me,
           },
     ];
   }

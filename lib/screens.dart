@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'calc.dart';
 import 'config.dart';
 import 'data.dart';
+import 'day.dart';
 import 'extra.dart';
 import 'forms.dart';
 import 'money.dart';
@@ -30,7 +30,7 @@ class _HomePageState extends State<HomePage> {
         2 => MovesTab(store: store),
         3 => SalesTab(store: store),
         4 => MoneyPage(store: store),
-        5 => CalcPage(store: store),
+        5 => DayPage(store: store),
         6 => PriceTab(store: store),
         _ => morePage(),
       };
@@ -40,7 +40,7 @@ class _HomePageState extends State<HomePage> {
     ('🔁', 'Операции'),
     ('💰', 'Продажи'),
     ('🏦', 'Деньги'),
-    ('🧮', 'Калькулятор'),
+    ('📅', 'Итог дня'),
     ('📣', 'Прайс'),
   ];
   static const more = 7;
@@ -61,7 +61,7 @@ class _HomePageState extends State<HomePage> {
   void go(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   void select(int i) {
     setState(() => tab = i);
-    if (i == 0 || i == 4) store.loadCash();
+    if (i == 0 || i == 4 || i == 5) store.loadCash();
   }
 
   List<(String, VoidCallback)> get extra => [
@@ -151,7 +151,7 @@ class _HomePageState extends State<HomePage> {
                   style: TextStyle(color: skin.text, fontSize: 11, fontWeight: FontWeight.w600),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Text(i == more ? '☰' : nav[i].$1, style: const TextStyle(fontSize: 16)),
-                    Text(i == more ? 'Ещё' : (i == 5 ? 'Счёт' : nav[i].$2), maxLines: 1),
+                    Text(i == more ? 'Ещё' : nav[i].$2, maxLines: 1),
                   ]),
                 ),
               ),
@@ -317,208 +317,5 @@ class Dashboard extends StatelessWidget {
         ]),
       ]),
     ]);
-  }
-}
-
-// ---------------------------------------------------------------- калькулятор
-
-class CalcPage extends StatefulWidget {
-  const CalcPage({super.key, required this.store});
-  final Store store;
-  @override
-  State<CalcPage> createState() => _CalcPageState();
-}
-
-class _CalcPageState extends State<CalcPage> {
-  String expr = '';
-  double? paid;
-  bool done = false; // на экране готовый итог
-  final history = <String>[];
-
-  double get value => evalExpr(expr);
-  bool get _opLast => expr.isNotEmpty && '+−×÷'.contains(expr[expr.length - 1]);
-  String get _last => RegExp(r'[\d.]*$').firstMatch(expr)![0]!;
-
-  void _remember(String line) {
-    history.insert(0, line);
-    if (history.length > 6) history.removeLast();
-  }
-
-  void press(String k) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      paid = null;
-      if (k == 'C') {
-        expr = '';
-      } else if (k == '⌫') {
-        if (expr.isNotEmpty) expr = expr.substring(0, expr.length - 1);
-      } else if (k == '=') {
-        if (RegExp(r'[+−×÷]').hasMatch(expr) && !_opLast) {
-          _remember('$expr = ${showNum(value)}');
-          expr = showNum(value);
-          done = true;
-        }
-        return;
-      } else if ('+−×÷'.contains(k)) {
-        if (_opLast) expr = expr.substring(0, expr.length - 1);
-        if (expr.isNotEmpty) expr += k;
-      } else if (k == '%') {
-        final n = _last;
-        final v = double.tryParse(n);
-        if (v != null) {
-          final head = expr.substring(0, expr.length - n.length);
-          final part = head.endsWith('+') || head.endsWith('−') ? evalExpr(head) * v / 100 : v / 100;
-          expr = head + showNum(part);
-        }
-      } else {
-        if (done) expr = '';
-        final n = _last;
-        if (k == '.') {
-          if (!n.contains('.')) expr += n.isEmpty ? '0.' : '.';
-        } else if (n == '0') {
-          if (k != '0' && k != '00') expr = expr.substring(0, expr.length - 1) + k;
-        } else {
-          expr += n.isEmpty && k == '00' ? '0' : k;
-        }
-      }
-      done = false;
-    });
-  }
-
-  /// Кнопка цены добавляет товар к сумме.
-  void addPrice(int p) => setState(() {
-        if (done) expr = '';
-        if (expr.isNotEmpty && !_opLast) expr += '+';
-        expr += '$p';
-        done = false;
-        paid = null;
-      });
-
-  /// Скидка на всю сумму.
-  void discount(int d) {
-    if (value <= 0) return;
-    setState(() {
-      final result = showNum(value > d ? value - d : 0);
-      _remember('${showNum(value)} − скидка $d = $result');
-      expr = result;
-      done = true;
-      paid = null;
-    });
-  }
-
-  Widget key(String label, VoidCallback onTap,
-          {Color? color, Color? text, Color? line, double height = 56}) =>
-      Padding(
-        padding: const EdgeInsets.all(4),
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: color ?? kCard,
-            foregroundColor: text ?? skin.text,
-            side: line == null ? null : BorderSide(color: line),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            minimumSize: Size(0, height),
-            fixedSize: Size.fromHeight(height),
-            padding: EdgeInsets.zero,
-          ),
-          onPressed: onTap,
-          child: Text(label, style: TextStyle(fontSize: height > 50 ? 22 : 17, fontWeight: FontWeight.w600)),
-        ),
-      );
-
-  Widget row(List<Widget> keys) => Row(children: [for (final k in keys) Expanded(child: k)]);
-
-  static const rows = [
-    ['C', '⌫', '%', '÷'],
-    ['7', '8', '9', '×'],
-    ['4', '5', '6', '−'],
-    ['1', '2', '3', '+'],
-    ['00', '0', '.', '='],
-  ];
-
-  Widget display() => LiquidBox(
-        radius: 30,
-        bezel: 30,
-        depth: 36,
-        frost: 0.5,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(expr.isEmpty ? ' ' : expr, textAlign: TextAlign.right, style: TextStyle(fontSize: 19, color: kMuted)),
-          SizedBox(
-            height: 96,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text('${showNum(value)} $kCurrency', style: TextStyle(fontSize: 76, fontWeight: FontWeight.w800, color: kOnPrimary)),
-            ),
-          ),
-        ]),
-        ),
-      );
-
-  Widget keypad() => Column(children: [
-        for (final r in rows)
-          row([
-            for (final k in r)
-              key(k, () => press(k),
-                  color: k == '=' ? kPrimary : ('÷×−+'.contains(k) ? kKey : (const ['C', '⌫', '%'].contains(k) ? kField : kCard)),
-                  text: '÷×−+'.contains(k) ? kOpText : (const ['C', '⌫', '%'].contains(k) ? kAccent : kOnPrimary)),
-          ]),
-      ]);
-
-  List<Widget> extras() => [
-        row([
-          for (final p in const [12, 13, 15, 20, 25])
-            key('$p', () => addPrice(p), color: Colors.transparent, text: kAccent, line: kAccent.withValues(alpha: 0.5), height: 44),
-        ]),
-        row([for (final d in const [5, 10]) key('Скидка −$d $kCurrency', () => discount(d), color: kField, text: kAccent, height: 40)]),
-      ];
-
-  List<Widget> payment() => [
-        const Padding(padding: EdgeInsets.all(4), child: Text('Покупатель дал')),
-        row([for (final m in const [20.0, 50.0, 100.0]) key(showNum(m), () => setState(() => paid = m), height: 46)]),
-        Padding(
-          padding: const EdgeInsets.all(6),
-          child: Text(
-            paid == null ? 'Сдача: —' : (paid! < value ? 'Не хватает ${fmtMoney(value - paid!)}' : 'Сдача: ${fmtMoney(paid! - value)}'),
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-          ),
-        ),
-        row([
-          key('✅ Оформить продажу', () {
-            Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => MoveFormPage(store: widget.store, kind: 'out', initialPrice: value > 0 ? value : null),
-            ));
-          }, color: kPrimary, text: kOnPrimary),
-        ]),
-      ];
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, c) {
-      final main = <Widget>[
-        display(),
-        const SizedBox(height: 10),
-        LiquidBox(child: Padding(padding: const EdgeInsets.all(6), child: Column(children: [...extras(), keypad()]))),
-      ];
-      if (c.maxWidth < 700) {
-        return ListView(padding: const EdgeInsets.all(10), children: [const PageTitle('🧮 Калькулятор'), ...main, ...payment()]);
-      }
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 420, child: Column(children: main)),
-          const SizedBox(width: 16),
-          SizedBox(
-            width: 260,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              ...payment(),
-              const Padding(padding: EdgeInsets.all(4), child: Text('История')),
-              for (final h in history) Line(h, ''),
-            ]),
-          ),
-        ]),
-      );
-    });
   }
 }

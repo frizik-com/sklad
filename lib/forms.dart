@@ -219,11 +219,10 @@ class _ProductPickerPageState extends State<ProductPickerPage> {
 // ---------------------------------------------------------------- приход, расход, пересчёт
 
 class MoveFormPage extends StatefulWidget {
-  const MoveFormPage({super.key, required this.store, required this.kind, this.product, this.initialPrice});
+  const MoveFormPage({super.key, required this.store, required this.kind, this.product});
   final Store store;
   final String kind; // in, out, adjust
   final Product? product;
-  final double? initialPrice; // сумма из калькулятора
 
   @override
   State<MoveFormPage> createState() => _MoveFormPageState();
@@ -242,12 +241,6 @@ class _MoveFormPageState extends State<MoveFormPage> {
   void initState() {
     super.initState();
     _p = widget.product;
-    final ip = widget.initialPrice;
-    if (ip != null) {
-      _qty.text = '1';
-      _price.text = fmtQty(ip);
-      _priceTouched = true;
-    }
     _applyDefaults();
   }
 
@@ -289,7 +282,7 @@ class _MoveFormPageState extends State<MoveFormPage> {
     if (p != null && mounted) {
       setState(() {
         _p = p;
-        _priceTouched = widget.initialPrice != null;
+        _priceTouched = false;
         _applyDefaults();
       });
     }
